@@ -1,16 +1,19 @@
 package com.MyBooking.auth.dto;
 
 import com.MyBooking.auth.domain.Role;
+import com.MyBooking.employee.domain.Department;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.UUID;
 
 /**
- * DTO for user profile responses
- * Note: Password is intentionally excluded for security
+ * DTO for user profile and {@code /api/auth/me} responses.
+ * Note: Password is intentionally excluded for security; exposes Dual-Key UUIDv7 {@code publicId}.
  */
 public class UserResponseDto {
     
     private Long id;
+    private UUID publicId;
     private String firstName;
     private String lastName;
     private String email;
@@ -18,6 +21,8 @@ public class UserResponseDto {
     private String address;
     private LocalDate birthDate;
     private Role role;
+    private Department department;
+    private boolean enabled = true;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
     
@@ -27,7 +32,15 @@ public class UserResponseDto {
     public UserResponseDto(Long id, String firstName, String lastName, String email, 
                           String phone, String address, LocalDate birthDate, Role role,
                           LocalDateTime createdAt, LocalDateTime updatedAt) {
+        this(id, null, firstName, lastName, email, phone, address, birthDate, role, null, true, createdAt, updatedAt);
+    }
+
+    public UserResponseDto(Long id, UUID publicId, String firstName, String lastName, String email,
+                          String phone, String address, LocalDate birthDate, Role role,
+                          Department department, boolean enabled,
+                          LocalDateTime createdAt, LocalDateTime updatedAt) {
         this.id = id;
+        this.publicId = publicId;
         this.firstName = firstName;
         this.lastName = lastName;
         this.email = email;
@@ -35,6 +48,8 @@ public class UserResponseDto {
         this.address = address;
         this.birthDate = birthDate;
         this.role = role;
+        this.department = department;
+        this.enabled = enabled;
         this.createdAt = createdAt;
         this.updatedAt = updatedAt;
     }
@@ -42,6 +57,15 @@ public class UserResponseDto {
     // Getters and Setters
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
+
+    public UUID getPublicId() { return publicId; }
+    public void setPublicId(UUID publicId) { this.publicId = publicId; }
+
+    public Department getDepartment() { return department; }
+    public void setDepartment(Department department) { this.department = department; }
+
+    public boolean isEnabled() { return enabled; }
+    public void setEnabled(boolean enabled) { this.enabled = enabled; }
     
     public String getFirstName() { return firstName; }
     public void setFirstName(String firstName) { this.firstName = firstName; }

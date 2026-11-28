@@ -1,5 +1,8 @@
 package com.MyBooking.common.security;
 
+import com.MyBooking.auth.repository.UserRepository;
+import com.MyBooking.auth.service.IdentityProvisioningService;
+import com.MyBooking.employee.repository.EmployeeRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -29,8 +32,12 @@ import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestTemplate;
+import org.springframework.web.filter.OncePerRequestFilter;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
 
 import java.io.IOException;
 import java.net.URI;
@@ -59,6 +66,9 @@ public class SecurityConfig {
             ObjectProvider<ObjectMapper> objectMapperProvider
     ) throws Exception {
         ObjectMapper objectMapper = objectMapperProvider.getIfAvailable(ObjectMapper::new);
+        AuthenticationEntryPoint entryPoint = problemDetailsAuthenticationEntryPoint(objectMapper);
+        AccessDeniedHandler accessDeniedHandler = problemDetailsAccessDeniedHandler(objectMapper);
+
         http
             .csrf(csrf -> csrf.disable())
             .cors(cors -> {})
@@ -71,22 +81,56 @@ public class SecurityConfig {
                 .anyRequest().authenticated()
             )
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+            .addFilterBefore(identityAccessDeniedFilter(accessDeniedHandler), BearerTokenAuthenticationFilter.class)
             .oauth2ResourceServer(oauth2 -> oauth2
                 .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter))
-                .authenticationEntryPoint(problemDetailsAuthenticationEntryPoint(objectMapper))
-                .accessDeniedHandler(problemDetailsAccessDeniedHandler(objectMapper))
+                .authenticationEntryPoint(entryPoint)
+                .accessDeniedHandler(accessDeniedHandler)
             )
             .exceptionHandling(ex -> ex
-                .authenticationEntryPoint(problemDetailsAuthenticationEntryPoint(objectMapper))
-                .accessDeniedHandler(problemDetailsAccessDeniedHandler(objectMapper))
+                .authenticationEntryPoint(entryPoint)
+                .accessDeniedHandler(accessDeniedHandler)
             );
 
         return http.build();
     }
 
+    /**
+     * Translates {@link AccessDeniedException} (including {@link AccountLinkConflictException},
+     * {@code ACCOUNT_DISABLED}, {@code EMPLOYEE_INACTIVE}, and {@code JIT_PROVISIONING_DENIED})
+     * raised during JWT-to-UserPrincipal conversion inside {@link BearerTokenAuthenticationFilter}
+     * directly into our RFC 9457 {@code 403 Forbidden} Problem Details response.
+     */
+    private OncePerRequestFilter identityAccessDeniedFilter(AccessDeniedHandler accessDeniedHandler) {
+        return new OncePerRequestFilter() {
+            @Override
+            protected void doFilterInternal(
+                    HttpServletRequest request,
+                    HttpServletResponse response,
+                    FilterChain filterChain
+            ) throws ServletException, IOException {
+                try {
+                    filterChain.doFilter(request, response);
+                } catch (AccessDeniedException ex) {
+                    accessDeniedHandler.handle(request, response, ex);
+                }
+            }
+        };
+    }
+
     @Bean
-    public JwtAuthenticationConverter jwtAuthenticationConverter() {
-        return new JwtAuthenticationConverter();
+    public JwtAuthenticationConverter jwtAuthenticationConverter(
+            UserRepository userRepository,
+            EmployeeRepository employeeRepository,
+            IdentityProvisioningService identityProvisioningService,
+            TenantContextResolver tenantContextResolver
+    ) {
+        return new JwtAuthenticationConverter(
+                userRepository,
+                employeeRepository,
+                identityProvisioningService,
+                tenantContextResolver
+        );
     }
 
     /**

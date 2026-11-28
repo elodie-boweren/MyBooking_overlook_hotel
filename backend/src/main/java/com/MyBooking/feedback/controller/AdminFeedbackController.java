@@ -2,7 +2,6 @@ package com.MyBooking.feedback.controller;
 
 import com.MyBooking.feedback.dto.*;
 import com.MyBooking.feedback.service.FeedbackService;
-import com.MyBooking.common.security.JwtService;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
@@ -20,12 +19,10 @@ import org.springframework.web.bind.annotation.*;
 public class AdminFeedbackController {
 
     private final FeedbackService feedbackService;
-    private final JwtService jwtService;
 
     @Autowired
-    public AdminFeedbackController(FeedbackService feedbackService, JwtService jwtService) {
+    public AdminFeedbackController(FeedbackService feedbackService) {
         this.feedbackService = feedbackService;
-        this.jwtService = jwtService;
     }
 
     // ==================== ADMIN FEEDBACK MANAGEMENT ====================

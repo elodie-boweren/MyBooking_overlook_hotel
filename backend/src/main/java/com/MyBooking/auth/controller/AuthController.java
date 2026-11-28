@@ -12,7 +12,6 @@ import com.MyBooking.auth.service.AuthService;
 import com.MyBooking.common.exception.BusinessRuleException;
 import com.MyBooking.common.exception.NotFoundException;
 import com.MyBooking.common.mapper.PageResponse;
-import com.MyBooking.common.security.JwtService;
 import com.MyBooking.common.security.UserPrincipal;
 import jakarta.validation.Valid;
 import jakarta.validation.Validator;
@@ -43,58 +42,39 @@ public class AuthController {
 
     @Autowired
     private AuthService authService;
-    
-    @Autowired
-    private JwtService jwtService;
 
     /**
-     * User registration 
+     * IDP-T07: Authoritative authenticated caller identity endpoint returning sanitized
+     * {@link UserResponseDto} with Dual-Key UUIDv7 {@code publicId}, {@code role},
+     * {@code department}, and {@code enabled} status.
+     *
+     * <p>Legacy local password endpoints ({@code /api/auth/login}, {@code /api/auth/register},
+     * {@code /api/auth/change-password}, {@code /api/auth/reset-password}) have been permanently
+     * retired in Milestone IdP; human authentication and credential management are delegated to Keycloak.
      */
-    @PostMapping("/register")
-    public ResponseEntity<User> register(@Valid @RequestBody User user) {
+    @GetMapping("/me")
+    @PreAuthorize("hasAnyRole('CLIENT', 'EMPLOYEE', 'ADMIN')")
+    public ResponseEntity<UserResponseDto> getMe(@AuthenticationPrincipal UserPrincipal principal) {
         try {
-            // Self-registration is strictly restricted to CLIENT role regardless of request payload
-            User registeredUser = authService.registerUser(
-                user.getEmail(),
-                user.getPassword(),
+            User user = authService.getUserById(principal.getId());
+            UserResponseDto response = new UserResponseDto(
+                user.getId(),
+                user.getPublicId(),
                 user.getFirstName(),
                 user.getLastName(),
+                user.getEmail(),
                 user.getPhone(),
                 user.getAddress(),
                 user.getBirthDate(),
-                Role.CLIENT
-            );
-            return ResponseEntity.status(HttpStatus.CREATED).body(registeredUser);
-        } catch (BusinessRuleException e) {
-            return ResponseEntity.badRequest().build();
-        }
-    }
-
-    /**
-     * User authentication - Uses DTO for security
-     */
-    @PostMapping("/login")
-    public ResponseEntity<LoginResponseDto> login(@Valid @RequestBody LoginRequestDto loginRequest) {
-        try {
-            String token = authService.authenticateUser(loginRequest.getEmail(), loginRequest.getPassword());
-            User user = authService.getUserProfile(loginRequest.getEmail());
-            
-            // Calculate token expiration (24 hours)
-            LocalDateTime expiresAt = LocalDateTime.now().plusHours(24);
-            
-            LoginResponseDto response = new LoginResponseDto(
-                token,
-                user.getId(),
-                user.getEmail(),
-                user.getFirstName(),
-                user.getLastName(),
                 user.getRole(),
-                expiresAt
+                principal.getDepartment(),
+                user.isEnabled(),
+                user.getCreatedAt(),
+                user.getUpdatedAt()
             );
-            
             return ResponseEntity.ok(response);
-        } catch (NotFoundException | BusinessRuleException e) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        } catch (NotFoundException e) {
+            return ResponseEntity.notFound().build();
         }
     }
 
@@ -110,6 +90,7 @@ public class AuthController {
             
             UserResponseDto response = new UserResponseDto(
                 user.getId(),
+                user.getPublicId(),
                 user.getFirstName(),
                 user.getLastName(),
                 user.getEmail(),
@@ -117,6 +98,8 @@ public class AuthController {
                 user.getAddress(),
                 user.getBirthDate(),
                 user.getRole(),
+                principal.getDepartment(),
+                user.isEnabled(),
                 user.getCreatedAt(),
                 user.getUpdatedAt()
             );
@@ -146,41 +129,6 @@ public class AuthController {
                 user.getBirthDate()
             );
             return ResponseEntity.ok(updatedUser);
-        } catch (NotFoundException e) {
-            return ResponseEntity.notFound().build();
-        }
-    }
-
-    /**
-     * Change password - Uses DTO for security
-     */
-    @PutMapping("/change-password")
-    @PreAuthorize("hasAnyRole('CLIENT', 'EMPLOYEE', 'ADMIN')")
-    public ResponseEntity<Void> changePassword(
-            @AuthenticationPrincipal UserPrincipal principal,
-            @Valid @RequestBody ChangePasswordRequestDto request) {
-        try {
-            String email = principal.getEmail();
-            authService.changePassword(email, request.getCurrentPassword(), request.getNewPassword());
-            return ResponseEntity.ok().build();
-        } catch (NotFoundException e) {
-            return ResponseEntity.notFound().build();
-        } catch (BusinessRuleException e) {
-            return ResponseEntity.badRequest().build();
-        }
-    }
-
-    /**
-     * Reset password 
-     */
-    @PutMapping("/reset-password")
-    @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<Void> resetPassword(
-            @RequestParam String email,
-            @RequestParam String newPassword) {
-        try {
-            authService.resetPassword(email, newPassword);
-            return ResponseEntity.ok().build();
         } catch (NotFoundException e) {
             return ResponseEntity.notFound().build();
         }

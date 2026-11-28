@@ -59,8 +59,8 @@ class Phase3ControllerSecurityAlignmentTest {
     }
 
     @Test
-    @DisplayName("P3-T12: Self-registration forces CLIENT role even when ADMIN is requested, and validates @Valid")
-    void register_ShouldForceClientRoleAndValidatePayload() throws Exception {
+    @DisplayName("IDP-T07: Legacy local self-registration (/api/auth/register) is permanently retired")
+    void register_ShouldBePermanentlyRetired() throws Exception {
         String email = "selfreg-" + UUID.randomUUID().toString().substring(0, 8) + "@example.com";
         String payload = """
                 {
@@ -75,20 +75,10 @@ class Phase3ControllerSecurityAlignmentTest {
                 }
                 """.formatted(email);
 
-        MvcResult result = mockMvc.perform(post("/api/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(payload))
-                .andExpect(status().isCreated())
-                .andReturn();
-
-        JsonNode json = objectMapper.readTree(result.getResponse().getContentAsString());
-        assertThat(json.get("role").asText()).isEqualTo("CLIENT");
-
-        // Invalid payload (missing/short password, invalid email) -> 400 Bad Request
         mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"not-an-email\",\"password\":\"123\"}"))
-                .andExpect(status().isBadRequest());
+                        .content(payload))
+                .andExpect(status().is4xxClientError());
     }
 
     @Test
@@ -174,7 +164,8 @@ class Phase3ControllerSecurityAlignmentTest {
                         .content("{\"status\":\"DONE\"}"))
                 .andExpect(status().isNotFound());
 
-        mockMvc.perform(post("/api/auth/register")
+        mockMvc.perform(put("/api/employee/tasks/999999")
+                        .with(authentication(authFor(employee)))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{invalid-json"))
                 .andExpect(status().isBadRequest());

@@ -14,7 +14,6 @@ import com.MyBooking.auth.repository.NotificationPreferenceRepository;
 import com.MyBooking.auth.repository.UserRepository;
 import com.MyBooking.common.exception.BusinessRuleException;
 import com.MyBooking.common.exception.NotFoundException;
-import com.MyBooking.common.security.JwtService;
 import com.MyBooking.employee.domain.Employee;
 import com.MyBooking.employee.domain.EmployeeStatus;
 import com.MyBooking.employee.repository.EmployeeRepository;
@@ -40,9 +39,6 @@ public class AuthService {
     
     @Autowired
     private PasswordEncoder passwordEncoder;
-    
-    @Autowired
-    private JwtService jwtService;
     
     @Autowired
     private EmployeeRepository employeeRepository;
@@ -96,19 +92,10 @@ public class AuthService {
     }
 
     /**
-     * Authenticate user and generate JWT token
+     * Authenticate user (legacy local password login retired in IDP-T06/IDP-T07; authentication is delegated to Keycloak OIDC).
      */
     public String authenticateUser(String email, String password) {
-        String normalizedEmail = normalizeEmail(email);
-        User user = userRepository.findByEmail(normalizedEmail)
-            .orElseThrow(() -> new NotFoundException("User not found with email: " + normalizedEmail));
-        
-        if (!passwordEncoder.matches(password, user.getPassword())) {
-            throw new BusinessRuleException("Invalid password");
-        }
-
-        // Generate JWT token
-        return jwtService.generateToken(user.getId(), user.getEmail(), user.getRole().toString());
+        throw new BusinessRuleException("Local password authentication is retired; authenticate via Keycloak OIDC BFF");
     }
 
     /**

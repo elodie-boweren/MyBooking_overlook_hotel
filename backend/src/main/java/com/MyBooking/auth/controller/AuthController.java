@@ -12,7 +12,6 @@ import com.MyBooking.auth.service.AuthService;
 import com.MyBooking.common.exception.BusinessRuleException;
 import com.MyBooking.common.exception.NotFoundException;
 import com.MyBooking.common.mapper.PageResponse;
-import com.MyBooking.common.security.JwtService;
 import com.MyBooking.common.security.UserPrincipal;
 import jakarta.validation.Valid;
 import jakarta.validation.Validator;
@@ -43,9 +42,6 @@ public class AuthController {
 
     @Autowired
     private AuthService authService;
-    
-    @Autowired
-    private JwtService jwtService;
 
     /**
      * User registration 

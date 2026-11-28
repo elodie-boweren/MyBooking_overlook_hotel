@@ -7,7 +7,6 @@ import com.MyBooking.auth.repository.NotificationPreferenceRepository;
 import com.MyBooking.auth.repository.UserRepository;
 import com.MyBooking.common.exception.BusinessRuleException;
 import com.MyBooking.common.exception.NotFoundException;
-import com.MyBooking.common.security.JwtService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -36,9 +35,6 @@ class AuthServiceTest {
     
     @Mock
     private PasswordEncoder passwordEncoder;
-    
-    @Mock
-    private JwtService jwtService;
     
     @InjectMocks
     private AuthService authService;
@@ -136,58 +132,10 @@ class AuthServiceTest {
     // ========== AUTHENTICATION TESTS ==========
     
     @Test
-    void authenticateUser_WithValidCredentials_ShouldReturnJwtToken() {
-        // Given
-        String email = "client@test.com";
-        String password = "password123";
-        String expectedToken = "jwt-token-123";
-        
-        when(userRepository.findByEmail(email)).thenReturn(Optional.of(testUser));
-        when(passwordEncoder.matches(password, testUser.getPassword())).thenReturn(true);
-        when(jwtService.generateToken(testUser.getId(), testUser.getEmail(), testUser.getRole().toString())).thenReturn(expectedToken);
-        
-        // When
-        String result = authService.authenticateUser(email, password);
-        
-        // Then
-        assertThat(result).isEqualTo(expectedToken);
-        verify(userRepository).findByEmail(email);
-        verify(passwordEncoder).matches(password, testUser.getPassword());
-        verify(jwtService).generateToken(testUser.getId(), testUser.getEmail(), testUser.getRole().toString());
-    }
-    
-    @Test
-    void authenticateUser_WithInvalidPassword_ShouldThrowBusinessRuleException() {
-        // Given
-        String email = "client@test.com";
-        String password = "wrongpassword";
-        
-        when(userRepository.findByEmail(email)).thenReturn(Optional.of(testUser));
-        when(passwordEncoder.matches(password, testUser.getPassword())).thenReturn(false);
-        
-        // When & Then
-        assertThatThrownBy(() -> authService.authenticateUser(email, password))
+    void authenticateUser_ShouldRejectRetiredLocalPasswordLogin() {
+        assertThatThrownBy(() -> authService.authenticateUser("client@test.com", "password123"))
             .isInstanceOf(BusinessRuleException.class)
-            .hasMessage("Invalid password");
-        
-        verify(userRepository).findByEmail(email);
-        verify(passwordEncoder).matches(password, testUser.getPassword());
-        verify(jwtService, never()).generateToken(any(), any(), any());
-    }
-    
-    @Test
-    void authenticateUser_WithNonExistentUser_ShouldThrowNotFoundException() {
-        // Given
-        String email = "nonexistent@test.com";
-        when(userRepository.findByEmail(email)).thenReturn(Optional.empty());
-        
-        // When & Then
-        assertThatThrownBy(() -> authService.authenticateUser(email, "password"))
-            .isInstanceOf(NotFoundException.class)
-            .hasMessage("User not found with email: " + email);
-        
-        verify(userRepository).findByEmail(email);
-        verify(passwordEncoder, never()).matches(anyString(), anyString());
+            .hasMessageContaining("retired");
     }
 
     // ========== PROFILE MANAGEMENT TESTS ==========

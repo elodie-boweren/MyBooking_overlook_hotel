@@ -26,6 +26,7 @@ import org.springframework.test.web.servlet.MvcResult;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -129,7 +130,7 @@ class Phase3ControllerSecurityAlignmentTest {
         room.setStatus(RoomStatus.AVAILABLE);
         room = roomRepository.save(room);
 
-        mockMvc.perform(put("/api/rooms/employee/" + room.getId() + "/status")
+        mockMvc.perform(put("/api/rooms/employee/" + room.getPublicId() + "/status")
                         .with(authentication(authFor(employee)))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
@@ -172,7 +173,18 @@ class Phase3ControllerSecurityAlignmentTest {
     }
 
     private Authentication authFor(User user) {
-        UserPrincipal principal = new UserPrincipal(user.getId(), user.getEmail(), user.getRole().name());
+        boolean activeStaff = user.getRole() == Role.EMPLOYEE;
+        Set<Long> properties = user.getRole() == Role.CLIENT ? Set.of() : Set.of(1L);
+        UserPrincipal principal = new UserPrincipal(
+                user.getId(),
+                user.getPublicId(),
+                user.getEmail(),
+                user.getRole(),
+                null,
+                activeStaff,
+                properties,
+                user.isEnabled()
+        );
         return new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities());
     }
 

@@ -253,17 +253,24 @@ public interface InstallationRepository extends JpaRepository<Installation, Long
 
     // Get installation data as projection to avoid circular reference
     @Query("SELECT new com.MyBooking.installation.dto.InstallationResponseDto(" +
-           "i.id, i.name, i.description, i.installationType, i.capacity, " +
+           "i.publicId, i.name, i.description, i.installationType, i.capacity, " +
            "i.hourlyRate, i.currency, i.equipment, i.createdAt, i.updatedAt) " +
            "FROM Installation i")
     List<com.MyBooking.installation.dto.InstallationResponseDto> findAllAsProjection();
     
     // Get installation data as projection by ID
     @Query("SELECT new com.MyBooking.installation.dto.InstallationResponseDto(" +
-           "i.id, i.name, i.description, i.installationType, i.capacity, " +
+           "i.publicId, i.name, i.description, i.installationType, i.capacity, " +
            "i.hourlyRate, i.currency, i.equipment, i.createdAt, i.updatedAt) " +
            "FROM Installation i WHERE i.id = :id")
     Optional<com.MyBooking.installation.dto.InstallationResponseDto> findByIdAsProjection(@Param("id") Long id);
+
+    // IDP-T08: Get installation data as projection by external UUIDv7 publicId
+    @Query("SELECT new com.MyBooking.installation.dto.InstallationResponseDto(" +
+           "i.publicId, i.name, i.description, i.installationType, i.capacity, " +
+           "i.hourlyRate, i.currency, i.equipment, i.createdAt, i.updatedAt) " +
+           "FROM Installation i WHERE i.publicId = :publicId")
+    Optional<com.MyBooking.installation.dto.InstallationResponseDto> findByPublicIdAsProjection(@Param("publicId") UUID publicId);
 
     // ==================== AVAILABILITY QUERIES ====================
 

@@ -12,6 +12,7 @@ import com.MyBooking.reservation.domain.ReservationStatus;
 import com.MyBooking.reservation.repository.ReservationRepository;
 import com.MyBooking.common.exception.BusinessRuleException;
 import com.MyBooking.common.exception.NotFoundException;
+import com.MyBooking.common.security.HotelSecurityEvaluator;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -22,6 +23,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 
 @Service
 public class FeedbackService {
@@ -397,16 +399,33 @@ public class FeedbackService {
     }
 
     @Transactional(readOnly = true)
-    public Page<com.MyBooking.feedback.dto.FeedbackResponseDto> searchFeedbacksAsDto(com.MyBooking.feedback.dto.FeedbackSearchCriteriaDto criteria, Pageable pageable) {
-        // For now, implement basic search - can be enhanced later
-        if (criteria.getUserId() != null) {
-            return getFeedbacksByUserIdAsDto(criteria.getUserId(), pageable);
-        } else if (criteria.getReservationId() != null) {
-            return getFeedbacksByReservationIdAsDto(criteria.getReservationId(), pageable);
+    public Page<com.MyBooking.feedback.dto.FeedbackResponseDto> searchFeedbacksAsDto(
+            com.MyBooking.feedback.dto.FeedbackSearchCriteriaDto criteria,
+            Pageable pageable) {
+        return searchFeedbacksAsDto(criteria, pageable, true);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<com.MyBooking.feedback.dto.FeedbackResponseDto> searchFeedbacksAsDto(
+            com.MyBooking.feedback.dto.FeedbackSearchCriteriaDto criteria,
+            Pageable pageable,
+            boolean includeAuthorIdentity) {
+        if (criteria.getUserPublicId() != null) {
+            Optional<User> user = userRepository.findByPublicId(criteria.getUserPublicId());
+            if (user.isEmpty()) {
+                return Page.empty(pageable);
+            }
+            return mapFeedbackPageToDto(feedbackRepository.findByUserId(user.get().getId(), pageable), includeAuthorIdentity);
+        } else if (criteria.getReservationPublicId() != null) {
+            Optional<Reservation> reservation = reservationRepository.findByPublicId(criteria.getReservationPublicId());
+            if (reservation.isEmpty()) {
+                return Page.empty(pageable);
+            }
+            return mapFeedbackPageToDto(feedbackRepository.findByReservationId(reservation.get().getId(), pageable), includeAuthorIdentity);
         } else if (criteria.getMinRating() != null && criteria.getMaxRating() != null) {
-            return mapFeedbackPageToDto(getFeedbacksByRatingRange(criteria.getMinRating(), criteria.getMaxRating(), pageable));
+            return mapFeedbackPageToDto(getFeedbacksByRatingRange(criteria.getMinRating(), criteria.getMaxRating(), pageable), includeAuthorIdentity);
         } else {
-            return getAllFeedbacksAsDto(pageable);
+            return mapFeedbackPageToDto(feedbackRepository.findAll(pageable), includeAuthorIdentity);
         }
     }
 
@@ -529,8 +548,136 @@ public class FeedbackService {
         return user.getId();
     }
 
+    // ==================== IDP-T08 UUIDv7 PUBLIC API METHODS ====================
+
+    @Transactional
+    public com.MyBooking.feedback.dto.FeedbackResponseDto createFeedbackByReservationPublicIdAsDto(
+            Long userId,
+            UUID reservationPublicId,
+            Integer rating,
+            String comment) {
+        Reservation reservation = reservationRepository.findByPublicIdAndClientId(reservationPublicId, userId)
+                .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+        Feedback feedback = createFeedback(userId, reservation.getId(), rating, comment);
+        return convertToFeedbackResponseDto(feedback, false);
+    }
+
+    @Transactional(readOnly = true)
+    public com.MyBooking.feedback.dto.FeedbackResponseDto getFeedbackByPublicIdAsDto(
+            UUID feedbackPublicId,
+            boolean includeAuthorIdentity) {
+        Feedback feedback = feedbackRepository.findByPublicId(feedbackPublicId)
+                .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+        return convertToFeedbackResponseDto(feedback, includeAuthorIdentity);
+    }
+
+    @Transactional
+    public com.MyBooking.feedback.dto.FeedbackResponseDto updateFeedbackByPublicIdAsDto(
+            UUID feedbackPublicId,
+            Long userId,
+            Integer rating,
+            String comment,
+            boolean includeAuthorIdentity) {
+        Feedback feedback = (userId != null)
+                ? feedbackRepository.findByPublicIdAndUserId(feedbackPublicId, userId)
+                        .orElseThrow(HotelSecurityEvaluator::resourceNotFound)
+                : feedbackRepository.findByPublicId(feedbackPublicId)
+                        .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+        Feedback updated = updateFeedback(feedback.getId(), userId, rating, comment);
+        return convertToFeedbackResponseDto(updated, includeAuthorIdentity);
+    }
+
+    @Transactional
+    public void deleteFeedbackByPublicId(UUID feedbackPublicId, Long userId) {
+        Feedback feedback = (userId != null)
+                ? feedbackRepository.findByPublicIdAndUserId(feedbackPublicId, userId)
+                        .orElseThrow(HotelSecurityEvaluator::resourceNotFound)
+                : feedbackRepository.findByPublicId(feedbackPublicId)
+                        .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+        deleteFeedback(feedback.getId(), userId);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<com.MyBooking.feedback.dto.FeedbackResponseDto> getFeedbacksByUserIdAsDto(
+            Long userId,
+            Pageable pageable,
+            boolean includeAuthorIdentity) {
+        return mapFeedbackPageToDto(feedbackRepository.findByUserId(userId, pageable), includeAuthorIdentity);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<com.MyBooking.feedback.dto.FeedbackResponseDto> getFeedbacksByUserPublicIdAsDto(
+            UUID userPublicId,
+            Pageable pageable) {
+        User user = userRepository.findByPublicId(userPublicId)
+                .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+        return mapFeedbackPageToDto(feedbackRepository.findByUserId(user.getId(), pageable), true);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<com.MyBooking.feedback.dto.FeedbackResponseDto> getFeedbacksByReservationPublicIdAsDto(
+            UUID reservationPublicId,
+            Pageable pageable,
+            boolean includeAuthorIdentity) {
+        Reservation reservation = reservationRepository.findByPublicId(reservationPublicId)
+                .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+        return mapFeedbackPageToDto(feedbackRepository.findByReservationId(reservation.getId(), pageable), includeAuthorIdentity);
+    }
+
+    @Transactional
+    public com.MyBooking.feedback.dto.FeedbackReplyResponseDto createFeedbackReplyByFeedbackPublicIdAsDto(
+            UUID feedbackPublicId,
+            Long adminUserId,
+            String message) {
+        Feedback feedback = feedbackRepository.findByPublicId(feedbackPublicId)
+                .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+        FeedbackReply reply = addReply(feedback.getId(), adminUserId, message);
+        return convertToFeedbackReplyResponseDto(reply);
+    }
+
+    @Transactional(readOnly = true)
+    public com.MyBooking.feedback.dto.FeedbackReplyResponseDto getFeedbackReplyByPublicIdAsDto(UUID replyPublicId) {
+        FeedbackReply reply = feedbackReplyRepository.findByPublicId(replyPublicId)
+                .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+        return convertToFeedbackReplyResponseDto(reply);
+    }
+
+    @Transactional
+    public com.MyBooking.feedback.dto.FeedbackReplyResponseDto updateFeedbackReplyByPublicIdAsDto(
+            UUID replyPublicId,
+            Long currentUserId,
+            String message) {
+        FeedbackReply reply = feedbackReplyRepository.findByPublicId(replyPublicId)
+                .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+        FeedbackReply updated = updateReply(reply.getId(), currentUserId, message);
+        return convertToFeedbackReplyResponseDto(updated);
+    }
+
+    @Transactional
+    public void deleteReplyByPublicId(UUID replyPublicId, Long currentUserId) {
+        FeedbackReply reply = feedbackReplyRepository.findByPublicId(replyPublicId)
+                .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+        deleteReply(reply.getId(), currentUserId);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<com.MyBooking.feedback.dto.FeedbackReplyResponseDto> getFeedbackRepliesByFeedbackPublicIdAsDto(
+            UUID feedbackPublicId,
+            Pageable pageable) {
+        Feedback feedback = feedbackRepository.findByPublicId(feedbackPublicId)
+                .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+        return feedbackReplyRepository.findByFeedbackId(feedback.getId(), pageable)
+                .map(this::convertToFeedbackReplyResponseDto);
+    }
+
     // Conversion methods
     private Page<com.MyBooking.feedback.dto.FeedbackResponseDto> mapFeedbackPageToDto(Page<Feedback> feedbackPage) {
+        return mapFeedbackPageToDto(feedbackPage, true);
+    }
+
+    private Page<com.MyBooking.feedback.dto.FeedbackResponseDto> mapFeedbackPageToDto(
+            Page<Feedback> feedbackPage,
+            boolean includeAuthorIdentity) {
         List<Long> feedbackIds = feedbackPage.getContent().stream()
                 .map(Feedback::getId)
                 .toList();
@@ -540,40 +687,55 @@ public class FeedbackService {
                         .collect(java.util.stream.Collectors.groupingBy(reply -> reply.getFeedback().getId()));
         return feedbackPage.map(feedback -> convertToFeedbackResponseDto(
                 feedback,
-                repliesByFeedbackId.getOrDefault(feedback.getId(), List.of())
+                repliesByFeedbackId.getOrDefault(feedback.getId(), List.of()),
+                includeAuthorIdentity
         ));
     }
 
     private com.MyBooking.feedback.dto.FeedbackResponseDto convertToFeedbackResponseDto(Feedback feedback) {
-        return convertToFeedbackResponseDto(feedback, getRepliesForFeedback(feedback.getId()));
+        return convertToFeedbackResponseDto(feedback, true);
     }
 
-    private com.MyBooking.feedback.dto.FeedbackResponseDto convertToFeedbackResponseDto(Feedback feedback, List<FeedbackReply> replies) {
+    private com.MyBooking.feedback.dto.FeedbackResponseDto convertToFeedbackResponseDto(
+            Feedback feedback,
+            boolean includeAuthorIdentity) {
+        return convertToFeedbackResponseDto(feedback, getRepliesForFeedback(feedback.getId()), includeAuthorIdentity);
+    }
+
+    private com.MyBooking.feedback.dto.FeedbackResponseDto convertToFeedbackResponseDto(
+            Feedback feedback,
+            List<FeedbackReply> replies,
+            boolean includeAuthorIdentity) {
         com.MyBooking.feedback.dto.FeedbackResponseDto dto = new com.MyBooking.feedback.dto.FeedbackResponseDto();
-        dto.setId(feedback.getId());
-        dto.setReservationId(feedback.getReservation().getId());
-        dto.setReservationNumber(feedback.getReservation().getId().toString());
-        dto.setUserId(feedback.getUser().getId());
+        dto.setPublicId(feedback.getPublicId());
+        dto.setReservationPublicId(feedback.getReservation().getPublicId());
+        dto.setReservationNumber(feedback.getReservation().getPublicId() != null
+                ? feedback.getReservation().getPublicId().toString()
+                : null);
+        if (includeAuthorIdentity) {
+            dto.setUserPublicId(feedback.getUser().getPublicId());
+            dto.setUserEmail(feedback.getUser().getEmail());
+        }
         dto.setUserName(feedback.getUser().getFirstName() + " " + feedback.getUser().getLastName());
-        dto.setUserEmail(feedback.getUser().getEmail());
         dto.setRating(feedback.getRating());
         dto.setComment(feedback.getComment());
         dto.setCreatedAt(feedback.getCreatedAt());
         dto.setUpdatedAt(feedback.getUpdatedAt());
-        
+
         List<com.MyBooking.feedback.dto.FeedbackReplyResponseDto> replyDtos = replies.stream()
                 .map(this::convertToFeedbackReplyResponseDto)
                 .collect(java.util.stream.Collectors.toList());
         dto.setReplies(replyDtos);
-        
+        dto.setReplyCount((long) replyDtos.size());
+
         return dto;
     }
 
     private com.MyBooking.feedback.dto.FeedbackReplyResponseDto convertToFeedbackReplyResponseDto(FeedbackReply reply) {
         com.MyBooking.feedback.dto.FeedbackReplyResponseDto dto = new com.MyBooking.feedback.dto.FeedbackReplyResponseDto();
-        dto.setId(reply.getId());
-        dto.setFeedbackId(reply.getFeedback().getId());
-        dto.setAdminUserId(reply.getAdminUser().getId());
+        dto.setPublicId(reply.getPublicId());
+        dto.setFeedbackPublicId(reply.getFeedback().getPublicId());
+        dto.setAdminUserPublicId(reply.getAdminUser().getPublicId());
         dto.setAdminUserName(reply.getAdminUser().getFirstName() + " " + reply.getAdminUser().getLastName());
         dto.setAdminUserEmail(reply.getAdminUser().getEmail());
         dto.setMessage(reply.getMessage());

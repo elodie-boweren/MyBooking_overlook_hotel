@@ -1,18 +1,23 @@
 package com.MyBooking.feedback.controller;
 
-import com.MyBooking.feedback.dto.*;
+import com.MyBooking.feedback.dto.FeedbackResponseDto;
+import com.MyBooking.feedback.dto.FeedbackSearchCriteriaDto;
+import com.MyBooking.feedback.dto.FeedbackStatisticsDto;
+import com.MyBooking.feedback.dto.UpdateFeedbackRequestDto;
 import com.MyBooking.feedback.service.FeedbackService;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.UUID;
+
 /**
- * Controller for admin feedback management
+ * IDP-T08 (ADR-0021):
+ * Controller for admin feedback management using RFC 9562 UUIDv7 identifiers.
  */
 @RestController
 @RequestMapping("/api/admin/feedback")
@@ -25,152 +30,95 @@ public class AdminFeedbackController {
         this.feedbackService = feedbackService;
     }
 
-    // ==================== ADMIN FEEDBACK MANAGEMENT ====================
-
-    /**
-     * Get all feedbacks (admin only)
-     */
     @GetMapping
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Page<FeedbackResponseDto>> getAllFeedbacks(Pageable pageable) {
-        Page<FeedbackResponseDto> response = feedbackService.getAllFeedbacksAsDto(pageable);
-        return ResponseEntity.ok(response);
+        return ResponseEntity.ok(feedbackService.getAllFeedbacksAsDto(pageable));
     }
 
-    /**
-     * Get feedback by ID (admin only)
-     */
-    @GetMapping("/{id}")
+    @GetMapping("/{feedbackPublicId}")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<FeedbackResponseDto> getFeedbackById(@PathVariable Long id) {
-        FeedbackResponseDto response = feedbackService.getFeedbackByIdAsDto(id);
-        return ResponseEntity.ok(response);
+    public ResponseEntity<FeedbackResponseDto> getFeedbackByPublicId(@PathVariable UUID feedbackPublicId) {
+        return ResponseEntity.ok(feedbackService.getFeedbackByPublicIdAsDto(feedbackPublicId, true));
     }
 
-    /**
-     * Update feedback (admin only)
-     */
-    @PutMapping("/{id}")
+    @PutMapping("/{feedbackPublicId}")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<FeedbackResponseDto> updateFeedback(
-            @PathVariable Long id,
+            @PathVariable UUID feedbackPublicId,
             @Valid @RequestBody UpdateFeedbackRequestDto request) {
-        
-        FeedbackResponseDto response = feedbackService.updateFeedbackAsDto(
-            id, null, request.getRating(), request.getComment());
-        
+        FeedbackResponseDto response = feedbackService.updateFeedbackByPublicIdAsDto(
+            feedbackPublicId, null, request.getRating(), request.getComment(), true);
         return ResponseEntity.ok(response);
     }
 
-    /**
-     * Delete feedback (admin only)
-     */
-    @DeleteMapping("/{id}")
+    @DeleteMapping("/{feedbackPublicId}")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<Void> deleteFeedback(@PathVariable Long id) {
-        feedbackService.deleteFeedback(id, null);
+    public ResponseEntity<Void> deleteFeedback(@PathVariable UUID feedbackPublicId) {
+        feedbackService.deleteFeedbackByPublicId(feedbackPublicId, null);
         return ResponseEntity.noContent().build();
     }
 
-    /**
-     * Search all feedbacks with criteria (admin only)
-     */
     @GetMapping("/search")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Page<FeedbackResponseDto>> searchAllFeedbacks(
             @ModelAttribute FeedbackSearchCriteriaDto criteria,
             Pageable pageable) {
-        
-        Page<FeedbackResponseDto> response = feedbackService.searchFeedbacksAsDto(criteria, pageable);
-        return ResponseEntity.ok(response);
+        return ResponseEntity.ok(feedbackService.searchFeedbacksAsDto(criteria, pageable, true));
     }
 
-    /**
-     * Get feedbacks by user ID (admin only)
-     */
-    @GetMapping("/user/{userId}")
+    @GetMapping("/user/{userPublicId}")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Page<FeedbackResponseDto>> getFeedbacksByUser(
-            @PathVariable Long userId,
+            @PathVariable UUID userPublicId,
             Pageable pageable) {
-        
-        Page<FeedbackResponseDto> response = feedbackService.getFeedbacksByUserIdAsDto(userId, pageable);
-        return ResponseEntity.ok(response);
+        return ResponseEntity.ok(feedbackService.getFeedbacksByUserPublicIdAsDto(userPublicId, pageable));
     }
 
-    /**
-     * Get feedbacks by reservation ID (admin only)
-     */
-    @GetMapping("/reservation/{reservationId}")
+    @GetMapping("/reservation/{reservationPublicId}")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Page<FeedbackResponseDto>> getFeedbacksByReservation(
-            @PathVariable Long reservationId,
+            @PathVariable UUID reservationPublicId,
             Pageable pageable) {
-        
-        Page<FeedbackResponseDto> response = feedbackService.getFeedbacksByReservationIdAsDto(reservationId, pageable);
-        return ResponseEntity.ok(response);
+        return ResponseEntity.ok(feedbackService.getFeedbacksByReservationPublicIdAsDto(
+            reservationPublicId, pageable, true));
     }
 
-    /**
-     * Get feedback statistics (admin only)
-     */
     @GetMapping("/statistics")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<FeedbackStatisticsDto> getFeedbackStatistics() {
-        FeedbackStatisticsDto statistics = feedbackService.getFeedbackStatistics();
-        return ResponseEntity.ok(statistics);
+        return ResponseEntity.ok(feedbackService.getFeedbackStatistics());
     }
 
-    /**
-     * Get high-rated feedbacks (4-5 stars) (admin only)
-     */
     @GetMapping("/high-rated")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Page<FeedbackResponseDto>> getHighRatedFeedbacks(Pageable pageable) {
-        Page<FeedbackResponseDto> response = feedbackService.getHighRatedFeedbacksAsDto(pageable);
-        return ResponseEntity.ok(response);
+        return ResponseEntity.ok(feedbackService.getHighRatedFeedbacksAsDto(pageable));
     }
 
-    /**
-     * Get low-rated feedbacks (1-2 stars) (admin only)
-     */
     @GetMapping("/low-rated")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Page<FeedbackResponseDto>> getLowRatedFeedbacks(Pageable pageable) {
-        Page<FeedbackResponseDto> response = feedbackService.getLowRatedFeedbacksAsDto(pageable);
-        return ResponseEntity.ok(response);
+        return ResponseEntity.ok(feedbackService.getLowRatedFeedbacksAsDto(pageable));
     }
 
-    /**
-     * Get feedbacks with comments (admin only)
-     */
     @GetMapping("/with-comments")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Page<FeedbackResponseDto>> getFeedbacksWithComments(Pageable pageable) {
-        Page<FeedbackResponseDto> response = feedbackService.getFeedbacksWithCommentsAsDto(pageable);
-        return ResponseEntity.ok(response);
+        return ResponseEntity.ok(feedbackService.getFeedbacksWithCommentsAsDto(pageable));
     }
 
-    /**
-     * Get feedbacks without comments (admin only)
-     */
     @GetMapping("/without-comments")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Page<FeedbackResponseDto>> getFeedbacksWithoutComments(Pageable pageable) {
-        Page<FeedbackResponseDto> response = feedbackService.getFeedbacksWithoutCommentsAsDto(pageable);
-        return ResponseEntity.ok(response);
+        return ResponseEntity.ok(feedbackService.getFeedbacksWithoutCommentsAsDto(pageable));
     }
 
-    /**
-     * Get recent feedbacks (admin only)
-     */
     @GetMapping("/recent")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Page<FeedbackResponseDto>> getRecentFeedbacks(
             @RequestParam(defaultValue = "7") int days,
             Pageable pageable) {
-        
-        Page<FeedbackResponseDto> response = feedbackService.getRecentFeedbacksAsDto(days, pageable);
-        return ResponseEntity.ok(response);
+        return ResponseEntity.ok(feedbackService.getRecentFeedbacksAsDto(days, pageable));
     }
 }

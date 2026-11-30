@@ -1,18 +1,22 @@
 package com.MyBooking.reservation.controller;
 
-import com.MyBooking.reservation.dto.*;
+import com.MyBooking.reservation.domain.ReservationStatus;
+import com.MyBooking.reservation.dto.ReservationResponseDto;
 import com.MyBooking.reservation.service.ReservationService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDate;
+import java.util.UUID;
+
 /**
- * Controller for employee-specific reservation operations
- * Handles read-only reservation operations by employees
+ * IDP-T08 (ADR-0021 / T-08):
+ * Controller for employee-specific read-only reservation operations using RFC 9562
+ * UUIDv7 identifiers, active-employee checks, and single-property tenancy scope.
  */
 @RestController
 @RequestMapping("/api/employee/reservations")
@@ -21,108 +25,80 @@ public class EmployeeReservationController {
     @Autowired
     private ReservationService reservationService;
 
-    /**
-     * Search reservations with filtering (read-only)
-     * GET /api/employee/reservations/search
-     */
     @GetMapping("/search")
-    @PreAuthorize("hasRole('EMPLOYEE')")
+    @PreAuthorize("hasRole('EMPLOYEE') and @hotelSecurity.isActiveEmployee(authentication) and @hotelSecurity.hasDefaultPropertyAccess(authentication)")
     public ResponseEntity<Page<ReservationResponseDto>> searchReservations(
-            @RequestParam(required = false) Long clientId,
-            @RequestParam(required = false) Long roomId,
+            @RequestParam(required = false) UUID clientPublicId,
+            @RequestParam(required = false) UUID roomPublicId,
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String checkInFrom,
             @RequestParam(required = false) String checkInTo,
             @RequestParam(required = false) String checkOutFrom,
             @RequestParam(required = false) String checkOutTo,
             Pageable pageable) {
-        ReservationSearchCriteriaDto criteria = new ReservationSearchCriteriaDto();
-        criteria.setClientId(clientId);
-        criteria.setRoomId(roomId);
-        if (status != null) {
-            criteria.setStatus(com.MyBooking.reservation.domain.ReservationStatus.valueOf(status));
-        }
-        if (checkInFrom != null) {
-            criteria.setCheckInFrom(java.time.LocalDate.parse(checkInFrom));
-        }
-        if (checkInTo != null) {
-            criteria.setCheckInTo(java.time.LocalDate.parse(checkInTo));
-        }
-        if (checkOutFrom != null) {
-            criteria.setCheckOutFrom(java.time.LocalDate.parse(checkOutFrom));
-        }
-        if (checkOutTo != null) {
-            criteria.setCheckOutTo(java.time.LocalDate.parse(checkOutTo));
-        }
+        ReservationStatus parsedStatus = status != null ? ReservationStatus.valueOf(status) : null;
+        LocalDate parsedCheckInFrom = checkInFrom != null ? LocalDate.parse(checkInFrom) : null;
+        LocalDate parsedCheckInTo = checkInTo != null ? LocalDate.parse(checkInTo) : null;
+        LocalDate parsedCheckOutFrom = checkOutFrom != null ? LocalDate.parse(checkOutFrom) : null;
+        LocalDate parsedCheckOutTo = checkOutTo != null ? LocalDate.parse(checkOutTo) : null;
 
-        Page<ReservationResponseDto> reservations = reservationService.searchReservationsAsDto(criteria, pageable);
+        Page<ReservationResponseDto> reservations = reservationService.searchReservationsByPublicCriteria(
+            clientPublicId,
+            roomPublicId,
+            parsedStatus,
+            parsedCheckInFrom,
+            parsedCheckInTo,
+            parsedCheckOutFrom,
+            parsedCheckOutTo,
+            null,
+            pageable
+        );
         return ResponseEntity.ok(reservations);
     }
 
-    /**
-     * Get reservation details (read-only)
-     * GET /api/employee/reservations/{id}
-     */
-    @GetMapping("/{id}")
-    @PreAuthorize("hasRole('EMPLOYEE')")
-    public ResponseEntity<ReservationResponseDto> getReservation(@PathVariable Long id) {
-        ReservationResponseDto reservation = reservationService.getReservationByIdAsDto(id);
+    @GetMapping("/{reservationPublicId}")
+    @PreAuthorize("hasRole('EMPLOYEE') and @hotelSecurity.isActiveEmployee(authentication) and @hotelSecurity.hasDefaultPropertyAccess(authentication)")
+    public ResponseEntity<ReservationResponseDto> getReservation(@PathVariable UUID reservationPublicId) {
+        ReservationResponseDto reservation = reservationService.getReservationByPublicIdAsDto(reservationPublicId);
         return ResponseEntity.ok(reservation);
     }
 
-    /**
-     * Get reservations by client ID (read-only)
-     * GET /api/employee/reservations/client/{clientId}
-     */
-    @GetMapping("/client/{clientId}")
-    @PreAuthorize("hasRole('EMPLOYEE')")
+    @GetMapping("/client/{clientPublicId}")
+    @PreAuthorize("hasRole('EMPLOYEE') and @hotelSecurity.isActiveEmployee(authentication) and @hotelSecurity.hasDefaultPropertyAccess(authentication)")
     public ResponseEntity<Page<ReservationResponseDto>> getReservationsByClient(
-            @PathVariable Long clientId,
+            @PathVariable UUID clientPublicId,
             Pageable pageable) {
-        Page<ReservationResponseDto> reservations = reservationService.getReservationsByClientId(clientId, pageable);
+        Page<ReservationResponseDto> reservations = reservationService.getReservationsByClientPublicId(clientPublicId, pageable);
         return ResponseEntity.ok(reservations);
     }
 
-    /**
-     * Get reservations by room ID (read-only)
-     * GET /api/employee/reservations/room/{roomId}
-     */
-    @GetMapping("/room/{roomId}")
-    @PreAuthorize("hasRole('EMPLOYEE')")
+    @GetMapping("/room/{roomPublicId}")
+    @PreAuthorize("hasRole('EMPLOYEE') and @hotelSecurity.isActiveEmployee(authentication) and @hotelSecurity.hasDefaultPropertyAccess(authentication)")
     public ResponseEntity<Page<ReservationResponseDto>> getReservationsByRoom(
-            @PathVariable Long roomId,
+            @PathVariable UUID roomPublicId,
             Pageable pageable) {
-        Page<ReservationResponseDto> reservations = reservationService.getReservationsByRoomId(roomId, pageable);
+        Page<ReservationResponseDto> reservations = reservationService.getReservationsByRoomPublicId(roomPublicId, pageable);
         return ResponseEntity.ok(reservations);
     }
 
-    /**
-     * Get reservations by status (read-only)
-     * GET /api/employee/reservations/status/{status}
-     */
     @GetMapping("/status/{status}")
-    @PreAuthorize("hasRole('EMPLOYEE')")
+    @PreAuthorize("hasRole('EMPLOYEE') and @hotelSecurity.isActiveEmployee(authentication) and @hotelSecurity.hasDefaultPropertyAccess(authentication)")
     public ResponseEntity<Page<ReservationResponseDto>> getReservationsByStatus(
             @PathVariable String status,
             Pageable pageable) {
-        com.MyBooking.reservation.domain.ReservationStatus reservationStatus =
-            com.MyBooking.reservation.domain.ReservationStatus.valueOf(status);
+        ReservationStatus reservationStatus = ReservationStatus.valueOf(status);
         Page<ReservationResponseDto> reservations = reservationService.getReservationsByStatus(reservationStatus, pageable);
         return ResponseEntity.ok(reservations);
     }
 
-    /**
-     * Get reservations for a specific date range (read-only)
-     * GET /api/employee/reservations/date-range
-     */
     @GetMapping("/date-range")
-    @PreAuthorize("hasRole('EMPLOYEE')")
+    @PreAuthorize("hasRole('EMPLOYEE') and @hotelSecurity.isActiveEmployee(authentication) and @hotelSecurity.hasDefaultPropertyAccess(authentication)")
     public ResponseEntity<Page<ReservationResponseDto>> getReservationsByDateRange(
             @RequestParam String startDate,
             @RequestParam String endDate,
             Pageable pageable) {
-        java.time.LocalDate start = java.time.LocalDate.parse(startDate);
-        java.time.LocalDate end = java.time.LocalDate.parse(endDate);
+        LocalDate start = LocalDate.parse(startDate);
+        LocalDate end = LocalDate.parse(endDate);
         Page<ReservationResponseDto> reservations = reservationService.getReservationsByDateRange(start, end, pageable);
         return ResponseEntity.ok(reservations);
     }

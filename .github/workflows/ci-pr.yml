@@ -28,6 +28,11 @@ jobs:
       backend: ${{ steps.classify.outputs.backend }}
       db_infra: ${{ steps.classify.outputs.db_infra }}
       infra_config: ${{ steps.classify.outputs.infra_config }}
+      sca_deps: ${{ steps.classify.outputs.sca_deps }}
+      sec_exceptions: ${{ steps.classify.outputs.sec_exceptions }}
+      sast_java: ${{ steps.classify.outputs.sast_java }}
+      sast_js: ${{ steps.classify.outputs.sast_js }}
+      sast_any: ${{ steps.classify.outputs.sast_any }}
       frontend: ${{ steps.classify.outputs.frontend }}
     steps:
       - name: Checkout repository
@@ -57,6 +62,11 @@ jobs:
           BACKEND="false"
           DB_INFRA="false"
           INFRA_CONFIG="false"
+          SCA_DEPS="false"
+          SEC_EXCEPTIONS="false"
+          SAST_JAVA="false"
+          SAST_JS="false"
+          SAST_ANY="false"
           FRONTEND="false"
 
           if echo "$CHANGED_FILES" | grep -Eq '^(backend/|pom\.xml|mvnw|\.mvn/|\.github/workflows/ci-pr\.yml)'; then
@@ -68,23 +78,48 @@ jobs:
           if echo "$CHANGED_FILES" | grep -Eq '^(infra/|docker-compose|\.env\.example|scripts/ci/lint-infra-policy\.sh|(.*/)?Dockerfile|\.github/workflows/ci-pr\.yml)'; then
             INFRA_CONFIG="true"
           fi
+          if echo "$CHANGED_FILES" | grep -Eq '^(pom\.xml|backend/pom\.xml|frontend/package(-lock)?\.json|docs/security/exceptions/|scripts/ci/evaluate-trivy-sca\.py|scripts/ci/validate-security-exceptions\.py|\.github/workflows/ci-pr\.yml)'; then
+            SCA_DEPS="true"
+          fi
+          if echo "$CHANGED_FILES" | grep -Eq '^(docs/security/exceptions/|\.github/CODEOWNERS|scripts/ci/validate-security-exceptions\.py|\.github/workflows/ci-pr\.yml)'; then
+            SEC_EXCEPTIONS="true"
+          fi
+          if echo "$CHANGED_FILES" | grep -Eq '^(backend/src/main/|scripts/ci/evaluate-sarif\.py|\.github/workflows/codeql-reusable\.yml|\.github/workflows/ci-pr\.yml)'; then
+            SAST_JAVA="true"
+          fi
+          if echo "$CHANGED_FILES" | grep -Eq '^(frontend/(app|components|lib|src|hooks)/|scripts/ci/evaluate-sarif\.py|\.github/workflows/codeql-reusable\.yml|\.github/workflows/ci-pr\.yml)'; then
+            SAST_JS="true"
+          fi
           if echo "$CHANGED_FILES" | grep -Eq '^(frontend/|\.github/workflows/ci-pr\.yml)'; then
             FRONTEND="true"
           fi
 
-          # On merge_group, always enforce backend, db_infra, infra_config, and frontend if diff is empty
+          # On merge_group, always enforce all scoped checks if diff is empty
           if [ -z "$CHANGED_FILES" ] && [ "${{ github.event_name }}" = "merge_group" ]; then
             BACKEND="true"
             DB_INFRA="true"
             INFRA_CONFIG="true"
+            SCA_DEPS="true"
+            SEC_EXCEPTIONS="true"
+            SAST_JAVA="true"
+            SAST_JS="true"
             FRONTEND="true"
+          fi
+
+          if [ "$SAST_JAVA" = "true" ] || [ "$SAST_JS" = "true" ]; then
+            SAST_ANY="true"
           fi
 
           echo "backend=$BACKEND" >> "$GITHUB_OUTPUT"
           echo "db_infra=$DB_INFRA" >> "$GITHUB_OUTPUT"
           echo "infra_config=$INFRA_CONFIG" >> "$GITHUB_OUTPUT"
+          echo "sca_deps=$SCA_DEPS" >> "$GITHUB_OUTPUT"
+          echo "sec_exceptions=$SEC_EXCEPTIONS" >> "$GITHUB_OUTPUT"
+          echo "sast_java=$SAST_JAVA" >> "$GITHUB_OUTPUT"
+          echo "sast_js=$SAST_JS" >> "$GITHUB_OUTPUT"
+          echo "sast_any=$SAST_ANY" >> "$GITHUB_OUTPUT"
           echo "frontend=$FRONTEND" >> "$GITHUB_OUTPUT"
-          echo "Scope classification -> backend=$BACKEND, db_infra=$DB_INFRA, infra_config=$INFRA_CONFIG, frontend=$FRONTEND"
+          echo "Scope classification -> backend=$BACKEND, db_infra=$DB_INFRA, infra_config=$INFRA_CONFIG, sca_deps=$SCA_DEPS, sec_exceptions=$SEC_EXCEPTIONS, sast_java=$SAST_JAVA, sast_js=$SAST_JS, frontend=$FRONTEND"
 
   # ---------------------------------------------------------------------------
   # 2. Secret Scanning Gate — Gitleaks (CICD-005)
@@ -279,7 +314,83 @@ jobs:
           fi
 
   # ---------------------------------------------------------------------------
-  # 7. Single Stable Required Status Check (CICD-004 / CICD-010)
+  # 7. Security Exception Registry Validator (CICD-008)
+  # Runs whenever docs/security/exceptions/**, .github/CODEOWNERS, validator
+  # script, or ci-pr.yml change.
+  # ---------------------------------------------------------------------------
+  security-exception-lint:
+    name: Security Exception Registry Lint
+    runs-on: ubuntu-latest
+    needs: [changes]
+    if: needs.changes.outputs.sec_exceptions == 'true'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Validate docs/security/exceptions/ schema, SLAs, CODEOWNERS & 5 negative self-tests
+        run: python3 scripts/ci/validate-security-exceptions.py --run-self-tests
+
+  # ---------------------------------------------------------------------------
+  # 8. Two-Pass Trivy Filesystem SCA Dependency Scan (CICD-007)
+  # Path-scoped to dependency manifests/lockfiles (pom.xml, package*.json).
+  # Pass 1 (Visibility): CRITICAL,HIGH,MEDIUM JSON report (retained 7 days).
+  # Pass 2 (Enforcement): fails closed on fixable CRITICAL/HIGH or unapproved
+  # unfixed CRITICAL CVEs via CICD-008 exception registry.
+  # ---------------------------------------------------------------------------
+  sca-dependency-scan:
+    name: Dependency SCA Scan (Trivy fs)
+    runs-on: ubuntu-latest
+    needs: [changes]
+    if: needs.changes.outputs.sca_deps == 'true'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Run SCA Policy Evaluator Negative Self-Tests
+        run: python3 scripts/ci/evaluate-trivy-sca.py --run-self-tests
+
+      - name: Pass 1 (Visibility) — Trivy fs CRITICAL/HIGH/MEDIUM JSON report
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            -v "${GITHUB_WORKSPACE}:/workspace:ro" \
+            -v "/tmp:/out" \
+            aquasec/trivy:0.58.2 \
+            fs --scanners vuln \
+            --severity CRITICAL,HIGH,MEDIUM \
+            --format json \
+            --output /out/trivy-sca-report.json \
+            --exit-code 0 \
+            /workspace
+
+      - name: Upload Pass 1 SCA Visibility Report (7d retention)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: trivy-sca-visibility-report
+          path: /tmp/trivy-sca-report.json
+          retention-days: 7
+
+      - name: Pass 2 (Enforcement) — Fail-closed SCA & CICD-008 exception evaluation
+        run: python3 scripts/ci/evaluate-trivy-sca.py --report /tmp/trivy-sca-report.json
+
+  # ---------------------------------------------------------------------------
+  # 9. Read-Only PR CodeQL SAST Gate (CICD-009)
+  # Runs via reusable workflow with strictly `contents: read` (ZERO upload-sarif,
+  # ZERO security-events: write) and fail-closed SARIF evaluation (>= 7.0).
+  # ---------------------------------------------------------------------------
+  sast-codeql:
+    name: SAST CodeQL (Read-Only PR)
+    needs: [changes]
+    if: needs.changes.outputs.sast_any == 'true'
+    uses: ./.github/workflows/codeql-reusable.yml
+    with:
+      analyze_java: ${{ needs.changes.outputs.sast_java == 'true' }}
+      analyze_js: ${{ needs.changes.outputs.sast_js == 'true' }}
+    permissions:
+      contents: read
+
+  # ---------------------------------------------------------------------------
+  # 10. Single Stable Required Status Check (CICD-004 / CICD-007..010)
   # Always runs; passes ONLY if every applicable job succeeded and non-applicable
   # jobs were legitimately skipped.
   # ---------------------------------------------------------------------------
@@ -294,8 +405,11 @@ jobs:
       - backend-pg-migration
       - frontend-fast
       - container-config-lint
+      - security-exception-lint
+      - sca-dependency-scan
+      - sast-codeql
     steps:
-      - name: Evaluate Stage A required gates (fail-closed)
+      - name: Evaluate Stage A & B required gates (fail-closed)
         run: |
           set -euo pipefail
 
@@ -307,16 +421,25 @@ jobs:
           DB_RES="${{ needs.backend-pg-migration.result }}"
           INFRA_SCOPE="${{ needs.changes.outputs.infra_config }}"
           INFRA_RES="${{ needs.container-config-lint.result }}"
+          EXC_SCOPE="${{ needs.changes.outputs.sec_exceptions }}"
+          EXC_RES="${{ needs.security-exception-lint.result }}"
+          SCA_SCOPE="${{ needs.changes.outputs.sca_deps }}"
+          SCA_RES="${{ needs.sca-dependency-scan.result }}"
+          SAST_SCOPE="${{ needs.changes.outputs.sast_any }}"
+          SAST_RES="${{ needs.sast-codeql.result }}"
           FRONTEND_SCOPE="${{ needs.changes.outputs.frontend }}"
           FRONTEND_RES="${{ needs.frontend-fast.result }}"
 
           echo "Gate evaluation inputs:"
-          echo "  changes               : result=${CHANGES_RES}"
-          echo "  secret-scan           : result=${SECRET_RES} (always required)"
-          echo "  backend-fast          : scope=${BACKEND_SCOPE}, result=${BACKEND_RES}"
-          echo "  backend-pg-migration  : scope=${DB_SCOPE}, result=${DB_RES}"
-          echo "  container-config-lint : scope=${INFRA_SCOPE}, result=${INFRA_RES}"
-          echo "  frontend-fast         : scope=${FRONTEND_SCOPE}, result=${FRONTEND_RES}"
+          echo "  changes                 : result=${CHANGES_RES}"
+          echo "  secret-scan             : result=${SECRET_RES} (always required)"
+          echo "  backend-fast            : scope=${BACKEND_SCOPE}, result=${BACKEND_RES}"
+          echo "  backend-pg-migration    : scope=${DB_SCOPE}, result=${DB_RES}"
+          echo "  container-config-lint   : scope=${INFRA_SCOPE}, result=${INFRA_RES}"
+          echo "  security-exception-lint : scope=${EXC_SCOPE}, result=${EXC_RES}"
+          echo "  sca-dependency-scan     : scope=${SCA_SCOPE}, result=${SCA_RES}"
+          echo "  sast-codeql             : scope=${SAST_SCOPE}, result=${SAST_RES}"
+          echo "  frontend-fast           : scope=${FRONTEND_SCOPE}, result=${FRONTEND_RES}"
 
           if [ "$CHANGES_RES" != "success" ]; then
             echo "FAIL: Path classifier job did not succeed (${CHANGES_RES})."
@@ -348,6 +471,9 @@ jobs:
           check_scoped_job "backend-fast" "$BACKEND_SCOPE" "$BACKEND_RES"
           check_scoped_job "backend-pg-migration" "$DB_SCOPE" "$DB_RES"
           check_scoped_job "container-config-lint" "$INFRA_SCOPE" "$INFRA_RES"
+          check_scoped_job "security-exception-lint" "$EXC_SCOPE" "$EXC_RES"
+          check_scoped_job "sca-dependency-scan" "$SCA_SCOPE" "$SCA_RES"
+          check_scoped_job "sast-codeql" "$SAST_SCOPE" "$SAST_RES"
           check_scoped_job "frontend-fast" "$FRONTEND_SCOPE" "$FRONTEND_RES"
 
-          echo "PASS: All applicable Stage A gates succeeded and non-applicable gates were legitimately skipped."
+          echo "PASS: All applicable Stage A & B gates succeeded and non-applicable gates were legitimately skipped."

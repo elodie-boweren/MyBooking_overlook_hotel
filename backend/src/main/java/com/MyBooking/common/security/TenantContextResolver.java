@@ -29,6 +29,10 @@ public class TenantContextResolver {
         this.defaultPropertyId = defaultPropertyId;
     }
 
+    public Long getDefaultPropertyId() {
+        return defaultPropertyId;
+    }
+
     public Set<Long> resolveAssignedPropertyIds(User user) {
         if (user == null || user.getRole() == null || user.getRole() == Role.CLIENT) {
             return Set.of();

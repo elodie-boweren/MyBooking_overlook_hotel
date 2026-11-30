@@ -14,6 +14,7 @@ import com.MyBooking.auth.repository.NotificationPreferenceRepository;
 import com.MyBooking.auth.repository.UserRepository;
 import com.MyBooking.common.exception.BusinessRuleException;
 import com.MyBooking.common.exception.NotFoundException;
+import com.MyBooking.common.security.HotelSecurityEvaluator;
 import com.MyBooking.employee.domain.Employee;
 import com.MyBooking.employee.domain.EmployeeStatus;
 import com.MyBooking.employee.repository.EmployeeRepository;
@@ -26,6 +27,7 @@ import java.time.LocalDateTime;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 @Service
 @Transactional
@@ -217,12 +219,137 @@ public class AuthService {
     }
 
     /**
-     * Get user by ID (Admin only)
+     * Get user by ID (internal)
      */
     @Transactional(readOnly = true)
     public User getUserById(Long userId) {
         return userRepository.findById(userId)
-            .orElseThrow(() -> new NotFoundException("User not found with ID: " + userId));
+            .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+    }
+
+    /**
+     * IDP-T08: Get user by external UUIDv7 {@code publicId} (uniform anti-oracle 404).
+     */
+    @Transactional(readOnly = true)
+    public User getUserByPublicId(UUID publicId) {
+        return userRepository.findByPublicId(publicId)
+            .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+    }
+
+    /**
+     * IDP-T07 / IDP-T08: Admin user provisioning binding optional {@code (externalIssuer, externalSubject)}
+     * without accepting or storing domain passwords.
+     */
+    public User createFederatedUser(
+            String email,
+            String firstName,
+            String lastName,
+            String phone,
+            String address,
+            LocalDate birthDate,
+            Role role,
+            String externalIssuer,
+            String externalSubject,
+            Boolean enabled
+    ) {
+        String normalizedEmail = normalizeEmail(email);
+        if (userRepository.existsByEmail(normalizedEmail)) {
+            throw new BusinessRuleException("Email already exists: " + normalizedEmail);
+        }
+
+        String trimmedIssuer = externalIssuer != null && !externalIssuer.isBlank() ? externalIssuer.trim() : null;
+        String trimmedSubject = externalSubject != null && !externalSubject.isBlank() ? externalSubject.trim() : null;
+        if ((trimmedIssuer == null) != (trimmedSubject == null)) {
+            throw new BusinessRuleException("externalIssuer and externalSubject must both be provided or both omitted");
+        }
+        if (trimmedIssuer != null && userRepository.existsByExternalIssuerAndExternalSubject(trimmedIssuer, trimmedSubject)) {
+            throw new BusinessRuleException("External identity is already linked to an existing user");
+        }
+
+        User user = new User();
+        user.setEmail(normalizedEmail);
+        user.setPassword(null);
+        user.setFirstName(firstName);
+        user.setLastName(lastName);
+        user.setPhone(phone);
+        user.setAddress(address);
+        user.setBirthDate(birthDate);
+        user.setRole(role);
+        user.setExternalIssuer(trimmedIssuer);
+        user.setExternalSubject(trimmedSubject);
+        user.setEnabled(enabled == null || enabled);
+        user.setEmailVerified(trimmedIssuer != null);
+
+        User savedUser;
+        try {
+            savedUser = userRepository.save(user);
+        } catch (org.springframework.dao.DataIntegrityViolationException ex) {
+            throw new BusinessRuleException("User already exists with the supplied email or external identity");
+        }
+
+        createDefaultNotificationPreferences(savedUser);
+        if (role == Role.EMPLOYEE) {
+            createEmployeeRecord(savedUser);
+        }
+        return savedUser;
+    }
+
+    /**
+     * IDP-T08: Update user by external UUIDv7 {@code publicId} (Admin only).
+     */
+    public User updateUserByPublicId(
+            UUID publicId,
+            String email,
+            String firstName,
+            String lastName,
+            String phone,
+            String address,
+            LocalDate birthDate,
+            Role role,
+            Boolean enabled
+    ) {
+        User user = userRepository.findByPublicIdForUpdate(publicId)
+            .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+        String normalizedEmail = normalizeEmail(email);
+
+        if (!user.getEmail().equals(normalizedEmail) && userRepository.existsByEmail(normalizedEmail)) {
+            throw new BusinessRuleException("Email already exists: " + normalizedEmail);
+        }
+
+        user.setEmail(normalizedEmail);
+        user.setFirstName(firstName);
+        user.setLastName(lastName);
+        user.setPhone(phone);
+        user.setAddress(address);
+        user.setBirthDate(birthDate);
+        user.setRole(role);
+        if (enabled != null) {
+            user.setEnabled(enabled);
+        }
+
+        User savedUser;
+        try {
+            savedUser = userRepository.save(user);
+        } catch (org.springframework.dao.DataIntegrityViolationException ex) {
+            throw new BusinessRuleException("Email already exists: " + normalizedEmail);
+        }
+        if (role == Role.EMPLOYEE) {
+            createEmployeeRecord(savedUser);
+        }
+        return savedUser;
+    }
+
+    /**
+     * IDP-T08: Delete user by external UUIDv7 {@code publicId} (Admin only).
+     */
+    public void deleteUserByPublicId(UUID publicId) {
+        User user = getUserByPublicId(publicId);
+        List<NotificationPreference> prefs = notificationPreferenceRepository.findByUser(user);
+        if (!prefs.isEmpty()) {
+            notificationPreferenceRepository.deleteAll(prefs);
+        }
+        employeeRepository.findByUserId(user.getId()).ifPresent(employeeRepository::delete);
+        userRepository.delete(user);
     }
 
     /**

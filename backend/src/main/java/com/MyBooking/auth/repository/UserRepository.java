@@ -38,6 +38,10 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Query("SELECT u FROM User u WHERE u.id = :id")
     Optional<User> findByIdForUpdate(@Param("id") Long id);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT u FROM User u WHERE u.publicId = :publicId")
+    Optional<User> findByPublicIdForUpdate(@Param("publicId") UUID publicId);
+
     /**
      * Find user by email address.
      * Used for authentication and user lookup.

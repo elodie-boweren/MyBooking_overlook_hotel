@@ -1,170 +1,73 @@
 package com.MyBooking.feedback.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.UUID;
 
 /**
- * DTO for feedback responses
+ * IDP-T08 (ADR-0021 / milestone-idp-architecture.md §8.2):
+ * Narrow feedback response DTO exposing RFC 9562 UUIDv7 identifiers only.
+ * {@code userPublicId} is omitted on public/client feedback listings and populated
+ * only in administrative contexts.
  */
 public class FeedbackResponseDto {
 
-    private Long id;
-
-    private Long reservationId;
-
+    private UUID publicId;
+    private UUID reservationPublicId;
     private String reservationNumber;
 
-    private Long userId;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private UUID userPublicId;
 
     private String userName;
 
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     private String userEmail;
 
     private Integer rating;
-
     private String comment;
-
     private LocalDateTime createdAt;
-
     private LocalDateTime updatedAt;
-
     private List<FeedbackReplyResponseDto> replies;
-
     private Long replyCount;
 
-    // Constructors
     public FeedbackResponseDto() {}
 
-    public FeedbackResponseDto(Long id, Long reservationId, String reservationNumber, 
-                             Long userId, String userName, String userEmail, Integer rating, 
-                             String comment, LocalDateTime createdAt, LocalDateTime updatedAt, 
-                             List<FeedbackReplyResponseDto> replies, Long replyCount) {
-        this.id = id;
-        this.reservationId = reservationId;
-        this.reservationNumber = reservationNumber;
-        this.userId = userId;
-        this.userName = userName;
-        this.userEmail = userEmail;
-        this.rating = rating;
-        this.comment = comment;
-        this.createdAt = createdAt;
-        this.updatedAt = updatedAt;
-        this.replies = replies;
-        this.replyCount = replyCount;
-    }
+    public UUID getPublicId() { return publicId; }
+    public void setPublicId(UUID publicId) { this.publicId = publicId; }
 
-    // Getters and Setters
-    public Long getId() {
-        return id;
-    }
+    public UUID getReservationPublicId() { return reservationPublicId; }
+    public void setReservationPublicId(UUID reservationPublicId) { this.reservationPublicId = reservationPublicId; }
 
-    public void setId(Long id) {
-        this.id = id;
-    }
+    public String getReservationNumber() { return reservationNumber; }
+    public void setReservationNumber(String reservationNumber) { this.reservationNumber = reservationNumber; }
 
-    public Long getReservationId() {
-        return reservationId;
-    }
+    public UUID getUserPublicId() { return userPublicId; }
+    public void setUserPublicId(UUID userPublicId) { this.userPublicId = userPublicId; }
 
-    public void setReservationId(Long reservationId) {
-        this.reservationId = reservationId;
-    }
+    public String getUserName() { return userName; }
+    public void setUserName(String userName) { this.userName = userName; }
 
-    public String getReservationNumber() {
-        return reservationNumber;
-    }
+    public String getUserEmail() { return userEmail; }
+    public void setUserEmail(String userEmail) { this.userEmail = userEmail; }
 
-    public void setReservationNumber(String reservationNumber) {
-        this.reservationNumber = reservationNumber;
-    }
+    public Integer getRating() { return rating; }
+    public void setRating(Integer rating) { this.rating = rating; }
 
-    public Long getUserId() {
-        return userId;
-    }
+    public String getComment() { return comment; }
+    public void setComment(String comment) { this.comment = comment; }
 
-    public void setUserId(Long userId) {
-        this.userId = userId;
-    }
+    public LocalDateTime getCreatedAt() { return createdAt; }
+    public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
 
-    public String getUserName() {
-        return userName;
-    }
+    public LocalDateTime getUpdatedAt() { return updatedAt; }
+    public void setUpdatedAt(LocalDateTime updatedAt) { this.updatedAt = updatedAt; }
 
-    public void setUserName(String userName) {
-        this.userName = userName;
-    }
+    public List<FeedbackReplyResponseDto> getReplies() { return replies; }
+    public void setReplies(List<FeedbackReplyResponseDto> replies) { this.replies = replies; }
 
-    public String getUserEmail() {
-        return userEmail;
-    }
-
-    public void setUserEmail(String userEmail) {
-        this.userEmail = userEmail;
-    }
-
-    public Integer getRating() {
-        return rating;
-    }
-
-    public void setRating(Integer rating) {
-        this.rating = rating;
-    }
-
-    public String getComment() {
-        return comment;
-    }
-
-    public void setComment(String comment) {
-        this.comment = comment;
-    }
-
-    public LocalDateTime getCreatedAt() {
-        return createdAt;
-    }
-
-    public void setCreatedAt(LocalDateTime createdAt) {
-        this.createdAt = createdAt;
-    }
-
-    public LocalDateTime getUpdatedAt() {
-        return updatedAt;
-    }
-
-    public void setUpdatedAt(LocalDateTime updatedAt) {
-        this.updatedAt = updatedAt;
-    }
-
-    public List<FeedbackReplyResponseDto> getReplies() {
-        return replies;
-    }
-
-    public void setReplies(List<FeedbackReplyResponseDto> replies) {
-        this.replies = replies;
-    }
-
-    public Long getReplyCount() {
-        return replyCount;
-    }
-
-    public void setReplyCount(Long replyCount) {
-        this.replyCount = replyCount;
-    }
-
-    @Override
-    public String toString() {
-        return "FeedbackResponseDto{" +
-                "id=" + id +
-                ", reservationId=" + reservationId +
-                ", reservationNumber='" + reservationNumber + '\'' +
-                ", userId=" + userId +
-                ", userName='" + userName + '\'' +
-                ", userEmail='" + userEmail + '\'' +
-                ", rating=" + rating +
-                ", comment='" + comment + '\'' +
-                ", createdAt=" + createdAt +
-                ", updatedAt=" + updatedAt +
-                ", replies=" + replies +
-                ", replyCount=" + replyCount +
-                '}';
-    }
+    public Long getReplyCount() { return replyCount; }
+    public void setReplyCount(Long replyCount) { this.replyCount = replyCount; }
 }

@@ -1,120 +1,46 @@
 package com.MyBooking.feedback.dto;
 
 import java.time.LocalDateTime;
+import java.util.UUID;
 
 /**
- * DTO for feedback reply responses
+ * IDP-T08 (ADR-0021):
+ * Narrow feedback reply response DTO exposing RFC 9562 UUIDv7 identifiers only.
  */
 public class FeedbackReplyResponseDto {
 
-    private Long id;
-
-    private Long feedbackId;
-
-    private Long adminUserId;
-
+    private UUID publicId;
+    private UUID feedbackPublicId;
+    private UUID adminUserPublicId;
     private String adminUserName;
-
     private String adminUserEmail;
-
     private String message;
-
     private LocalDateTime createdAt;
-
     private LocalDateTime updatedAt;
 
-    // Constructors
     public FeedbackReplyResponseDto() {}
 
-    public FeedbackReplyResponseDto(Long id, Long feedbackId, Long adminUserId, 
-                                  String adminUserName, String adminUserEmail, String message, 
-                                  LocalDateTime createdAt, LocalDateTime updatedAt) {
-        this.id = id;
-        this.feedbackId = feedbackId;
-        this.adminUserId = adminUserId;
-        this.adminUserName = adminUserName;
-        this.adminUserEmail = adminUserEmail;
-        this.message = message;
-        this.createdAt = createdAt;
-        this.updatedAt = updatedAt;
-    }
+    public UUID getPublicId() { return publicId; }
+    public void setPublicId(UUID publicId) { this.publicId = publicId; }
 
-    // Getters and Setters
-    public Long getId() {
-        return id;
-    }
+    public UUID getFeedbackPublicId() { return feedbackPublicId; }
+    public void setFeedbackPublicId(UUID feedbackPublicId) { this.feedbackPublicId = feedbackPublicId; }
 
-    public void setId(Long id) {
-        this.id = id;
-    }
+    public UUID getAdminUserPublicId() { return adminUserPublicId; }
+    public void setAdminUserPublicId(UUID adminUserPublicId) { this.adminUserPublicId = adminUserPublicId; }
 
-    public Long getFeedbackId() {
-        return feedbackId;
-    }
+    public String getAdminUserName() { return adminUserName; }
+    public void setAdminUserName(String adminUserName) { this.adminUserName = adminUserName; }
 
-    public void setFeedbackId(Long feedbackId) {
-        this.feedbackId = feedbackId;
-    }
+    public String getAdminUserEmail() { return adminUserEmail; }
+    public void setAdminUserEmail(String adminUserEmail) { this.adminUserEmail = adminUserEmail; }
 
-    public Long getAdminUserId() {
-        return adminUserId;
-    }
+    public String getMessage() { return message; }
+    public void setMessage(String message) { this.message = message; }
 
-    public void setAdminUserId(Long adminUserId) {
-        this.adminUserId = adminUserId;
-    }
+    public LocalDateTime getCreatedAt() { return createdAt; }
+    public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
 
-    public String getAdminUserName() {
-        return adminUserName;
-    }
-
-    public void setAdminUserName(String adminUserName) {
-        this.adminUserName = adminUserName;
-    }
-
-    public String getAdminUserEmail() {
-        return adminUserEmail;
-    }
-
-    public void setAdminUserEmail(String adminUserEmail) {
-        this.adminUserEmail = adminUserEmail;
-    }
-
-    public String getMessage() {
-        return message;
-    }
-
-    public void setMessage(String message) {
-        this.message = message;
-    }
-
-    public LocalDateTime getCreatedAt() {
-        return createdAt;
-    }
-
-    public void setCreatedAt(LocalDateTime createdAt) {
-        this.createdAt = createdAt;
-    }
-
-    public LocalDateTime getUpdatedAt() {
-        return updatedAt;
-    }
-
-    public void setUpdatedAt(LocalDateTime updatedAt) {
-        this.updatedAt = updatedAt;
-    }
-
-    @Override
-    public String toString() {
-        return "FeedbackReplyResponseDto{" +
-                "id=" + id +
-                ", feedbackId=" + feedbackId +
-                ", adminUserId=" + adminUserId +
-                ", adminUserName='" + adminUserName + '\'' +
-                ", adminUserEmail='" + adminUserEmail + '\'' +
-                ", message='" + message + '\'' +
-                ", createdAt=" + createdAt +
-                ", updatedAt=" + updatedAt +
-                '}';
-    }
+    public LocalDateTime getUpdatedAt() { return updatedAt; }
+    public void setUpdatedAt(LocalDateTime updatedAt) { this.updatedAt = updatedAt; }
 }

@@ -1,108 +1,42 @@
 package com.MyBooking.feedback.dto;
 
 import java.time.LocalDateTime;
+import java.util.UUID;
 
 /**
- * DTO for feedback search criteria
+ * IDP-T08 (ADR-0021):
+ * Feedback search criteria DTO accepting UUIDv7 {@code userPublicId} and {@code reservationPublicId}.
  */
 public class FeedbackSearchCriteriaDto {
 
-    private Long userId;
-
-    private Long reservationId;
-
+    private UUID userPublicId;
+    private UUID reservationPublicId;
     private Integer minRating;
-
     private Integer maxRating;
-
     private LocalDateTime startDate;
-
     private LocalDateTime endDate;
-
     private Boolean hasComments;
 
-    // Constructors
     public FeedbackSearchCriteriaDto() {}
 
-    public FeedbackSearchCriteriaDto(Long userId, Long reservationId, Integer minRating, 
-                                   Integer maxRating, LocalDateTime startDate, LocalDateTime endDate, 
-                                   Boolean hasComments) {
-        this.userId = userId;
-        this.reservationId = reservationId;
-        this.minRating = minRating;
-        this.maxRating = maxRating;
-        this.startDate = startDate;
-        this.endDate = endDate;
-        this.hasComments = hasComments;
-    }
+    public UUID getUserPublicId() { return userPublicId; }
+    public void setUserPublicId(UUID userPublicId) { this.userPublicId = userPublicId; }
 
-    // Getters and Setters
-    public Long getUserId() {
-        return userId;
-    }
+    public UUID getReservationPublicId() { return reservationPublicId; }
+    public void setReservationPublicId(UUID reservationPublicId) { this.reservationPublicId = reservationPublicId; }
 
-    public void setUserId(Long userId) {
-        this.userId = userId;
-    }
+    public Integer getMinRating() { return minRating; }
+    public void setMinRating(Integer minRating) { this.minRating = minRating; }
 
-    public Long getReservationId() {
-        return reservationId;
-    }
+    public Integer getMaxRating() { return maxRating; }
+    public void setMaxRating(Integer maxRating) { this.maxRating = maxRating; }
 
-    public void setReservationId(Long reservationId) {
-        this.reservationId = reservationId;
-    }
+    public LocalDateTime getStartDate() { return startDate; }
+    public void setStartDate(LocalDateTime startDate) { this.startDate = startDate; }
 
-    public Integer getMinRating() {
-        return minRating;
-    }
+    public LocalDateTime getEndDate() { return endDate; }
+    public void setEndDate(LocalDateTime endDate) { this.endDate = endDate; }
 
-    public void setMinRating(Integer minRating) {
-        this.minRating = minRating;
-    }
-
-    public Integer getMaxRating() {
-        return maxRating;
-    }
-
-    public void setMaxRating(Integer maxRating) {
-        this.maxRating = maxRating;
-    }
-
-    public LocalDateTime getStartDate() {
-        return startDate;
-    }
-
-    public void setStartDate(LocalDateTime startDate) {
-        this.startDate = startDate;
-    }
-
-    public LocalDateTime getEndDate() {
-        return endDate;
-    }
-
-    public void setEndDate(LocalDateTime endDate) {
-        this.endDate = endDate;
-    }
-
-    public Boolean getHasComments() {
-        return hasComments;
-    }
-
-    public void setHasComments(Boolean hasComments) {
-        this.hasComments = hasComments;
-    }
-
-    @Override
-    public String toString() {
-        return "FeedbackSearchCriteriaDto{" +
-                "userId=" + userId +
-                ", reservationId=" + reservationId +
-                ", minRating=" + minRating +
-                ", maxRating=" + maxRating +
-                ", startDate=" + startDate +
-                ", endDate=" + endDate +
-                ", hasComments=" + hasComments +
-                '}';
-    }
+    public Boolean getHasComments() { return hasComments; }
+    public void setHasComments(Boolean hasComments) { this.hasComments = hasComments; }
 }

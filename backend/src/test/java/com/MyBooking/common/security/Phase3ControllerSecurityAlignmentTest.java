@@ -159,13 +159,13 @@ class Phase3ControllerSecurityAlignmentTest {
                         .with(authentication(authFor(employee))))
                 .andExpect(status().isBadRequest());
 
-        mockMvc.perform(put("/api/employee/tasks/999999")
+        mockMvc.perform(put("/api/employee/tasks/" + UUID.randomUUID())
                         .with(authentication(authFor(employee)))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"status\":\"DONE\"}"))
                 .andExpect(status().isNotFound());
 
-        mockMvc.perform(put("/api/employee/tasks/999999")
+        mockMvc.perform(put("/api/employee/tasks/" + UUID.randomUUID())
                         .with(authentication(authFor(employee)))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{invalid-json"))

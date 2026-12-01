@@ -2,10 +2,20 @@ package com.MyBooking.employee.dto;
 
 import com.MyBooking.employee.domain.Department;
 import com.MyBooking.employee.domain.EmployeeStatus;
-import java.time.LocalDateTime;
 
+import java.time.LocalDateTime;
+import java.util.UUID;
+
+/**
+ * IDP-T09 (ADR-0021 / 19th Tier A Entity):
+ * Narrow employee response DTO exposing distinct {@code employeePublicId}
+ * ({@code Employee.publicId}) and {@code userPublicId} ({@code User.publicId})
+ * ahead of Phase 4 {@code work}/{@code auth} schema split (zero internal {@code BIGINT} IDs).
+ */
 public class EmployeeResponseDto {
-    private Long userId;
+
+    private UUID employeePublicId;
+    private UUID userPublicId;
     private String email;
     private String firstName;
     private String lastName;
@@ -15,31 +25,37 @@ public class EmployeeResponseDto {
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
-    // Constructors
     public EmployeeResponseDto() {}
 
-    public EmployeeResponseDto(Long userId, String email, String firstName, String lastName, 
-                              EmployeeStatus status, String jobTitle, LocalDateTime createdAt, LocalDateTime updatedAt) {
-        this(userId, email, firstName, lastName, status, jobTitle, Department.ALL, createdAt, updatedAt);
-    }
-
-    public EmployeeResponseDto(Long userId, String email, String firstName, String lastName, 
-                              EmployeeStatus status, String jobTitle, Department department,
-                              LocalDateTime createdAt, LocalDateTime updatedAt) {
-        this.userId = userId;
+    public EmployeeResponseDto(
+            UUID employeePublicId,
+            UUID userPublicId,
+            String email,
+            String firstName,
+            String lastName,
+            EmployeeStatus status,
+            String jobTitle,
+            Department department,
+            LocalDateTime createdAt,
+            LocalDateTime updatedAt
+    ) {
+        this.employeePublicId = employeePublicId;
+        this.userPublicId = userPublicId;
         this.email = email;
         this.firstName = firstName;
         this.lastName = lastName;
         this.status = status;
         this.jobTitle = jobTitle;
-        this.department = department != null ? department : Department.ALL;
+        this.department = department;
         this.createdAt = createdAt;
         this.updatedAt = updatedAt;
     }
 
-    // Getters and Setters
-    public Long getUserId() { return userId; }
-    public void setUserId(Long userId) { this.userId = userId; }
+    public UUID getEmployeePublicId() { return employeePublicId; }
+    public void setEmployeePublicId(UUID employeePublicId) { this.employeePublicId = employeePublicId; }
+
+    public UUID getUserPublicId() { return userPublicId; }
+    public void setUserPublicId(UUID userPublicId) { this.userPublicId = userPublicId; }
 
     public String getEmail() { return email; }
     public void setEmail(String email) { this.email = email; }

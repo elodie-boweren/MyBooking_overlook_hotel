@@ -1,32 +1,36 @@
 package com.MyBooking.employee.dto;
 
-import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import java.util.UUID;
 
+/**
+ * IDP-T09 (ADR-0021): Narrow admin task creation DTO referencing dedicated
+ * {@code employeePublicId} ({@code Employee.publicId}).
+ */
 public class TaskCreateRequestDto {
-    @NotNull(message = "Employee ID is required")
-    private Long employeeId;
-    
-    @NotBlank(message = "Task title is required")
-    @Size(max = 200, message = "Task title must not exceed 200 characters")
+
+    @NotNull(message = "Employee public ID is required")
+    private UUID employeePublicId;
+
+    @NotBlank(message = "Title is required")
+    @Size(max = 100, message = "Title must not exceed 100 characters")
     private String title;
-    
-    @Size(max = 1000, message = "Description must not exceed 1000 characters")
+
+    @Size(max = 500, message = "Description must not exceed 500 characters")
     private String description;
 
-    // Constructors
     public TaskCreateRequestDto() {}
 
-    public TaskCreateRequestDto(Long employeeId, String title, String description) {
-        this.employeeId = employeeId;
+    public TaskCreateRequestDto(UUID employeePublicId, String title, String description) {
+        this.employeePublicId = employeePublicId;
         this.title = title;
         this.description = description;
     }
 
-    // Getters and Setters
-    public Long getEmployeeId() { return employeeId; }
-    public void setEmployeeId(Long employeeId) { this.employeeId = employeeId; }
+    public UUID getEmployeePublicId() { return employeePublicId; }
+    public void setEmployeePublicId(UUID employeePublicId) { this.employeePublicId = employeePublicId; }
 
     public String getTitle() { return title; }
     public void setTitle(String title) { this.title = title; }

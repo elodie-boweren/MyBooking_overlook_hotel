@@ -12,6 +12,7 @@ import com.MyBooking.auth.domain.Role;
 import com.MyBooking.auth.repository.UserRepository;
 import com.MyBooking.common.exception.BusinessRuleException;
 import com.MyBooking.common.exception.NotFoundException;
+import com.MyBooking.common.security.HotelSecurityEvaluator;
 import com.MyBooking.employee.domain.*;
 import com.MyBooking.employee.repository.*;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,6 +25,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 @Service
 @Transactional
@@ -851,6 +853,147 @@ public class EmployeeService {
     @Transactional(readOnly = true)
     public long getRejectedLeaveRequestsCount() {
         return leaveRequestRepository.countByStatus(LeaveRequestStatus.REJECTED);
+    }
+
+    // ==================== IDP-T09 UUIDv7 PUBLIC API METHODS ====================
+
+    @Transactional(readOnly = true)
+    public Employee getEmployeeByPublicId(UUID employeePublicId) {
+        return employeeRepository.findByPublicId(employeePublicId)
+                .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+    }
+
+    @Transactional(readOnly = true)
+    public UUID resolveEmployeePublicId(Long userId) {
+        if (userId == null) {
+            return null;
+        }
+        return employeeRepository.findByUserId(userId)
+                .map(Employee::getPublicId)
+                .orElse(null);
+    }
+
+    public Employee createEmployeeByUserPublicId(UUID userPublicId, String jobTitle) {
+        User user = userRepository.findByPublicId(userPublicId)
+                .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+        return createEmployee(user.getId(), jobTitle);
+    }
+
+    public Employee updateEmployeeByPublicId(UUID employeePublicId, String jobTitle, EmployeeStatus status) {
+        Employee employee = getEmployeeByPublicId(employeePublicId);
+        return updateEmployee(employee.getUserId(), jobTitle, status);
+    }
+
+    public void deleteEmployeeByPublicId(UUID employeePublicId) {
+        Employee employee = getEmployeeByPublicId(employeePublicId);
+        deleteEmployee(employee.getUserId());
+    }
+
+    public EmployeeTask createTaskByEmployeePublicId(UUID employeePublicId, String title, String description) {
+        Employee employee = getEmployeeByPublicId(employeePublicId);
+        return createTask(employee.getUserId(), title, description);
+    }
+
+    public EmployeeTask updateMyTaskByPublicId(Long callerUserId, UUID taskPublicId, TaskStatus status, String note) {
+        EmployeeTask owned = employeeTaskRepository.findByPublicIdAndEmployeeId(taskPublicId, callerUserId)
+                .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+        return updateTaskStatus(owned.getId(), status, note);
+    }
+
+    public EmployeeTask updateTaskStatusByPublicId(UUID taskPublicId, TaskStatus status, String note) {
+        EmployeeTask task = employeeTaskRepository.findByPublicId(taskPublicId)
+                .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+        return updateTaskStatus(task.getId(), status, note);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<EmployeeTask> getEmployeeTasksByPublicId(UUID employeePublicId, TaskStatus status, Pageable pageable) {
+        Employee employee = getEmployeeByPublicId(employeePublicId);
+        return getEmployeeTasks(employee.getUserId(), status, pageable);
+    }
+
+    public LeaveRequest approveLeaveRequestByPublicId(UUID requestPublicId, String adminNote) {
+        LeaveRequest req = leaveRequestRepository.findByPublicId(requestPublicId)
+                .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+        return approveLeaveRequest(req.getId(), adminNote);
+    }
+
+    public LeaveRequest rejectLeaveRequestByPublicId(UUID requestPublicId, String adminNote) {
+        LeaveRequest req = leaveRequestRepository.findByPublicId(requestPublicId)
+                .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+        return rejectLeaveRequest(req.getId(), adminNote);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<LeaveRequest> getEmployeeLeaveRequestsByPublicId(UUID employeePublicId, LeaveRequestStatus status, Pageable pageable) {
+        Employee employee = getEmployeeByPublicId(employeePublicId);
+        return getEmployeeLeaveRequests(employee.getUserId(), status, pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public Training getTrainingByPublicId(UUID trainingPublicId) {
+        return trainingRepository.findByPublicId(trainingPublicId)
+                .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+    }
+
+    public Training updateTrainingByPublicId(UUID trainingPublicId, String title, LocalDate startDate, LocalDate endDate) {
+        Training training = getTrainingByPublicId(trainingPublicId);
+        return updateTraining(training.getId(), title, startDate, endDate);
+    }
+
+    public void deleteTrainingByPublicId(UUID trainingPublicId) {
+        Training training = getTrainingByPublicId(trainingPublicId);
+        deleteTraining(training.getId());
+    }
+
+    public EmployeeTraining assignTrainingByPublicIds(UUID employeePublicId, UUID trainingPublicId) {
+        Employee employee = getEmployeeByPublicId(employeePublicId);
+        Training training = getTrainingByPublicId(trainingPublicId);
+        return assignTraining(employee.getUserId(), training.getId());
+    }
+
+    public EmployeeTraining updateMyTrainingStatusByPublicId(Long callerUserId, UUID trainingPublicId, TrainingStatus status) {
+        Training training = getTrainingByPublicId(trainingPublicId);
+        return updateEmployeeTrainingStatus(callerUserId, training.getId(), status);
+    }
+
+    public EmployeeTraining updateEmployeeTrainingStatusByPublicIds(UUID employeePublicId, UUID trainingPublicId, TrainingStatus status) {
+        Employee employee = getEmployeeByPublicId(employeePublicId);
+        Training training = getTrainingByPublicId(trainingPublicId);
+        return updateEmployeeTrainingStatus(employee.getUserId(), training.getId(), status);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<EmployeeTraining> getEmployeeTrainingsByPublicId(UUID employeePublicId, TrainingStatus status, Pageable pageable) {
+        Employee employee = getEmployeeByPublicId(employeePublicId);
+        return getEmployeeTrainings(employee.getUserId(), status, pageable);
+    }
+
+    public Shift createShiftByEmployeePublicId(UUID employeePublicId, LocalDateTime startAt, LocalDateTime endAt) {
+        Employee employee = getEmployeeByPublicId(employeePublicId);
+        return createShift(employee.getUserId(), startAt, endAt);
+    }
+
+    @Transactional(readOnly = true)
+    public Shift getShiftByPublicId(UUID shiftPublicId) {
+        return shiftRepository.findByPublicId(shiftPublicId)
+                .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+    }
+
+    public Shift updateShiftByPublicId(UUID shiftPublicId, LocalDateTime startAt, LocalDateTime endAt) {
+        Shift shift = getShiftByPublicId(shiftPublicId);
+        return updateShift(shift.getId(), startAt, endAt);
+    }
+
+    public void deleteShiftByPublicId(UUID shiftPublicId) {
+        Shift shift = getShiftByPublicId(shiftPublicId);
+        deleteShift(shift.getId());
+    }
+
+    @Transactional(readOnly = true)
+    public Page<Shift> getEmployeeShiftsByPublicId(UUID employeePublicId, Pageable pageable) {
+        Employee employee = getEmployeeByPublicId(employeePublicId);
+        return getEmployeeShifts(employee.getUserId(), pageable);
     }
 }
 

@@ -22,8 +22,10 @@ public interface LeaveRequestRepository extends JpaRepository<LeaveRequest, Long
     
     // ==================== BASIC QUERIES ====================
 
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"employee"})
     Optional<LeaveRequest> findByPublicId(UUID publicId);
 
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"employee"})
     Optional<LeaveRequest> findByPublicIdAndEmployeeId(UUID publicId, Long employeeId);
 
     boolean existsByPublicId(UUID publicId);

@@ -19,8 +19,10 @@ public interface ShiftRepository extends JpaRepository<Shift, Long> {
     
     // ==================== BASIC QUERIES ====================
 
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"employee"})
     Optional<Shift> findByPublicId(UUID publicId);
 
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"employee"})
     Optional<Shift> findByPublicIdAndEmployeeId(UUID publicId, Long employeeId);
 
     boolean existsByPublicId(UUID publicId);

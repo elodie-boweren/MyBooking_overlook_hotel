@@ -21,6 +21,7 @@ import com.MyBooking.reservation.domain.Reservation;
 import com.MyBooking.reservation.repository.ReservationRepository;
 import com.MyBooking.common.exception.BusinessRuleException;
 import com.MyBooking.common.exception.NotFoundException;
+import com.MyBooking.common.security.HotelSecurityEvaluator;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -33,6 +34,7 @@ import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 @Service
 @Transactional
@@ -515,9 +517,11 @@ public class EventService {
     }
     
     /**
-     * Create event from DTO
+     * Create event from DTO (UUIDv7 {@code installationPublicId}).
      */
     public com.MyBooking.event.dto.EventResponseDto createEventAsDto(com.MyBooking.event.dto.EventCreateRequestDto request) {
+        Installation installation = installationRepository.findByPublicId(request.getInstallationPublicId())
+            .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
         Event event = createEvent(
             request.getName(),
             request.getDescription(),
@@ -527,11 +531,41 @@ public class EventService {
             request.getCapacity(),
             request.getPrice(),
             request.getCurrency(),
-            request.getInstallationId()
+            installation.getId()
         );
         return convertToResponseDto(event);
     }
-    
+
+    /**
+     * IDP-T09: Get event by external UUIDv7 {@code publicId}.
+     */
+    @Transactional(readOnly = true)
+    public com.MyBooking.event.dto.EventResponseDto getEventByPublicIdAsDto(UUID eventPublicId) {
+        Event event = eventRepository.findByPublicId(eventPublicId)
+            .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+        return convertToResponseDto(event);
+    }
+
+    /**
+     * IDP-T09: Update event by external UUIDv7 {@code publicId}.
+     */
+    public com.MyBooking.event.dto.EventResponseDto updateEventByPublicIdAsDto(
+            UUID eventPublicId,
+            com.MyBooking.event.dto.EventUpdateRequestDto request) {
+        Event event = eventRepository.findByPublicId(eventPublicId)
+            .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+        return updateEventAsDto(event.getId(), request);
+    }
+
+    /**
+     * IDP-T09: Delete event by external UUIDv7 {@code publicId}.
+     */
+    public void deleteEventByPublicId(UUID eventPublicId, String reason) {
+        Event event = eventRepository.findByPublicId(eventPublicId)
+            .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+        deleteEvent(event.getId(), reason);
+    }
+
     /**
      * Update event from DTO
      */
@@ -547,8 +581,9 @@ public class EventService {
         Integer capacity = request.getCapacity() != null ? request.getCapacity() : event.getCapacity();
         BigDecimal price = request.getPrice() != null ? request.getPrice() : event.getPrice();
         String currency = request.getCurrency() != null ? request.getCurrency() : event.getCurrency();
-        Long installationId = request.getInstallationId() != null
-            ? request.getInstallationId()
+        Long installationId = request.getInstallationPublicId() != null
+            ? installationRepository.findByPublicId(request.getInstallationPublicId())
+                .orElseThrow(HotelSecurityEvaluator::resourceNotFound).getId()
             : event.getInstallation().getId();
 
         Event updatedEvent = updateEvent(
@@ -565,14 +600,24 @@ public class EventService {
         );
         return convertToResponseDto(updatedEvent);
     }
-    
+
     /**
-     * Search events as DTOs
+     * Search events as DTOs (UUIDv7 {@code installationPublicId}).
      */
     @Transactional(readOnly = true)
-    public Page<com.MyBooking.event.dto.EventResponseDto> searchEventsAsDto(com.MyBooking.event.dto.EventSearchCriteriaDto criteria, Pageable pageable) {
-        Page<Event> events = searchEvents(criteria.getName(), criteria.getEventType(), criteria.getInstallationId(), 
-                                        criteria.getMinPrice(), criteria.getMaxPrice(), null, 
+    public Page<com.MyBooking.event.dto.EventResponseDto> searchEventsAsDto(
+            com.MyBooking.event.dto.EventSearchCriteriaDto criteria,
+            Pageable pageable) {
+        Long installationId = null;
+        if (criteria.getInstallationPublicId() != null) {
+            Optional<Installation> inst = installationRepository.findByPublicId(criteria.getInstallationPublicId());
+            if (inst.isEmpty()) {
+                return Page.empty(pageable);
+            }
+            installationId = inst.get().getId();
+        }
+        Page<Event> events = searchEvents(criteria.getName(), criteria.getEventType(), installationId,
+                                        criteria.getMinPrice(), criteria.getMaxPrice(), null,
                                         criteria.getMinCapacity(), pageable);
         return events.map(this::convertToResponseDto);
     }
@@ -603,13 +648,20 @@ public class EventService {
         Page<Event> events = getEventsByInstallation(installationId, pageable);
         return events.map(this::convertToResponseDto);
     }
-    
+
+    @Transactional(readOnly = true)
+    public Page<com.MyBooking.event.dto.EventResponseDto> getEventsByInstallationPublicIdAsDto(UUID installationPublicId, Pageable pageable) {
+        Installation installation = installationRepository.findByPublicId(installationPublicId)
+            .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+        return getEventsByInstallationAsDto(installation.getId(), pageable);
+    }
+
     /**
-     * Convert Event entity to EventResponseDto
+     * Convert Event entity to EventResponseDto (UUIDv7 only)
      */
     private com.MyBooking.event.dto.EventResponseDto convertToResponseDto(Event event) {
         return new com.MyBooking.event.dto.EventResponseDto(
-            event.getId(),
+            event.getPublicId(),
             event.getName(),
             event.getDescription(),
             event.getEventType(),
@@ -618,46 +670,43 @@ public class EventService {
             event.getCapacity(),
             event.getPrice(),
             event.getCurrency(),
-            event.getInstallation().getId(),
+            event.getInstallation().getPublicId(),
             event.getInstallation().getName(),
             event.getInstallation().getInstallationType().toString(),
             event.getCreatedAt(),
             event.getUpdatedAt()
         );
     }
-    
+
     // ========== EVENT BOOKING DTO METHODS ==========
-    
+
     /**
      * Create event booking from DTO with pessimistic row locking and aggregate capacity enforcement [INV-EVT-001, INV-EVT-002].
      */
     @Transactional
     public com.MyBooking.event.dto.EventBookingResponseDto createEventBookingAsDto(com.MyBooking.event.dto.EventBookingCreateRequestDto request, Long userId) {
-        if (request == null || request.getEventId() == null) {
-            throw new BusinessRuleException("Event ID is required");
+        if (request == null || request.getEventPublicId() == null) {
+            throw new BusinessRuleException("Event public ID is required");
         }
-        
+
         // Acquire pessimistic write lock on the event to serialize concurrent bookings
-        Event event = eventRepository.findByIdForUpdate(request.getEventId())
-            .orElseThrow(() -> new NotFoundException("Event not found with ID: " + request.getEventId()));
-        
+        Event event = eventRepository.findByPublicIdForUpdate(request.getEventPublicId())
+            .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+
         // Enforce temporal invariant: event must be in the future [INV-EVT-002]
         if (event.getStartAt().isBefore(LocalDateTime.now())) {
             throw new BusinessRuleException("Cannot book an event that has already started or taken place");
         }
-        
+
         // Get user and validate
         User user = userRepository.findById(userId)
-            .orElseThrow(() -> new NotFoundException("User not found with ID: " + userId));
-        
-        // Get reservation if provided (optional for standalone event bookings)
+            .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+
+        // Get reservation if provided (ownership-scoped anti-oracle 404)
         Reservation reservation = null;
-        if (request.getReservationId() != null) {
-            reservation = reservationRepository.findById(request.getReservationId())
-                .orElseThrow(() -> new NotFoundException("Reservation not found with ID: " + request.getReservationId()));
-            if (reservation.getClient() == null || !reservation.getClient().getId().equals(userId)) {
-                throw new BusinessRuleException("Access denied: Reservation does not belong to the user");
-            }
+        if (request.getReservationPublicId() != null) {
+            reservation = reservationRepository.findByPublicIdAndClientId(request.getReservationPublicId(), userId)
+                .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
             if (reservation.getStatus() == com.MyBooking.reservation.domain.ReservationStatus.CANCELLED) {
                 throw new BusinessRuleException("Cannot link an event booking to a cancelled reservation");
             }
@@ -806,23 +855,65 @@ public class EventService {
     }
     
     /**
-     * Convert EventBooking entity to EventBookingResponseDto
+     * IDP-T09: Ownership-scoped event booking lookup by UUIDv7 {@code bookingPublicId} (uniform anti-oracle 404).
+     */
+    @Transactional(readOnly = true)
+    public com.MyBooking.event.dto.EventBookingResponseDto getEventBookingByPublicIdAsDto(UUID bookingPublicId, Long userId) {
+        EventBooking booking = eventBookingRepository.findByPublicIdAndClientId(bookingPublicId, userId)
+            .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+        return convertToEventBookingResponseDto(booking);
+    }
+
+    /**
+     * IDP-T09: Admin event booking lookup by UUIDv7 {@code bookingPublicId}.
+     */
+    @Transactional(readOnly = true)
+    public com.MyBooking.event.dto.EventBookingResponseDto getEventBookingByPublicIdAsDto(UUID bookingPublicId) {
+        EventBooking booking = eventBookingRepository.findByPublicId(bookingPublicId)
+            .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+        return convertToEventBookingResponseDto(booking);
+    }
+
+    /**
+     * IDP-T09: Ownership-scoped client cancellation by UUIDv7 {@code bookingPublicId} (uniform anti-oracle 404).
+     */
+    @Transactional
+    public com.MyBooking.event.dto.EventBookingResponseDto cancelEventBookingByPublicIdAsDto(UUID bookingPublicId, Long userId, String reason) {
+        EventBooking owned = eventBookingRepository.findByPublicIdAndClientId(bookingPublicId, userId)
+            .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+        return cancelEventBookingAsDto(owned.getId(), userId, reason);
+    }
+
+    /**
+     * IDP-T09: Admin status update by UUIDv7 {@code bookingPublicId}.
+     */
+    @Transactional
+    public com.MyBooking.event.dto.EventBookingResponseDto updateEventBookingStatusByPublicIdAsDto(
+            UUID bookingPublicId,
+            com.MyBooking.event.domain.EventBookingStatus status) {
+        EventBooking booking = eventBookingRepository.findByPublicId(bookingPublicId)
+            .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+        return updateEventBookingStatusAsDto(booking.getId(), status);
+    }
+
+    /**
+     * Convert EventBooking entity to EventBookingResponseDto (UUIDv7 only)
      */
     private com.MyBooking.event.dto.EventBookingResponseDto convertToEventBookingResponseDto(EventBooking booking) {
         return new com.MyBooking.event.dto.EventBookingResponseDto(
-            booking.getId(),
-            booking.getEvent().getId(),
+            booking.getPublicId(),
+            booking.getEvent().getPublicId(),
             booking.getEvent().getName(),
             booking.getEvent().getEventType(),
             booking.getEvent().getStartAt(),
             booking.getEvent().getEndAt(),
             booking.getEvent().getPrice(),
             booking.getEvent().getCurrency(),
-            booking.getClient().getId(),
+            booking.getClient().getPublicId(),
             booking.getClient().getFirstName(),
             booking.getClient().getLastName(),
             booking.getClient().getEmail(),
-            booking.getReservation() != null ? booking.getReservation().getId() : null,
+            booking.getReservation() != null ? booking.getReservation().getPublicId() : null,
             booking.getStatus(),
             booking.getCreatedAt(),
             booking.getUpdatedAt()

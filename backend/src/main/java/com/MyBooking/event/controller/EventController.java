@@ -1,8 +1,8 @@
 package com.MyBooking.event.controller;
 
+import com.MyBooking.event.domain.EventType;
 import com.MyBooking.event.dto.EventResponseDto;
 import com.MyBooking.event.dto.EventSearchCriteriaDto;
-import com.MyBooking.event.domain.EventType;
 import com.MyBooking.event.service.EventService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -10,85 +10,60 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.UUID;
+
+/**
+ * IDP-T09 (ADR-0021): Event catalog controller using RFC 9562 UUIDv7 identifiers.
+ */
 @RestController
 @RequestMapping("/api/events")
 public class EventController {
-    
+
     private final EventService eventService;
-    
+
     public EventController(EventService eventService) {
         this.eventService = eventService;
     }
-    
-    /**
-     * Get all available events (paginated)
-     * Access: CLIENT, ADMIN
-     */
+
     @GetMapping
     @PreAuthorize("hasAnyRole('CLIENT', 'ADMIN')")
     public ResponseEntity<Page<EventResponseDto>> getAllEvents(Pageable pageable) {
-        Page<EventResponseDto> events = eventService.getAllEventsAsDto(pageable);
-        return ResponseEntity.ok(events);
+        return ResponseEntity.ok(eventService.getAllEventsAsDto(pageable));
     }
-    
-    /**
-     * Get event details by ID
-     * Access: CLIENT, ADMIN
-     */
-    @GetMapping("/{eventId}")
+
+    @GetMapping("/{eventPublicId}")
     @PreAuthorize("hasAnyRole('CLIENT', 'ADMIN')")
-    public ResponseEntity<EventResponseDto> getEventById(@PathVariable Long eventId) {
-        EventResponseDto event = eventService.getEventByIdAsDto(eventId);
-        return ResponseEntity.ok(event);
+    public ResponseEntity<EventResponseDto> getEventByPublicId(@PathVariable UUID eventPublicId) {
+        return ResponseEntity.ok(eventService.getEventByPublicIdAsDto(eventPublicId));
     }
-    
-    /**
-     * Search events with criteria
-     * Access: CLIENT, ADMIN
-     */
+
     @GetMapping("/search")
     @PreAuthorize("hasAnyRole('CLIENT', 'ADMIN')")
     public ResponseEntity<Page<EventResponseDto>> searchEvents(
             @ModelAttribute EventSearchCriteriaDto criteria,
             Pageable pageable) {
-        Page<EventResponseDto> events = eventService.searchEventsAsDto(criteria, pageable);
-        return ResponseEntity.ok(events);
+        return ResponseEntity.ok(eventService.searchEventsAsDto(criteria, pageable));
     }
-    
-    /**
-     * Get upcoming events
-     * Access: CLIENT, ADMIN
-     */
+
     @GetMapping("/upcoming")
     @PreAuthorize("hasAnyRole('CLIENT', 'ADMIN')")
     public ResponseEntity<Page<EventResponseDto>> getUpcomingEvents(Pageable pageable) {
-        Page<EventResponseDto> events = eventService.getUpcomingEventsAsDto(pageable);
-        return ResponseEntity.ok(events);
+        return ResponseEntity.ok(eventService.getUpcomingEventsAsDto(pageable));
     }
-    
-    /**
-     * Get events by type
-     * Access: CLIENT, ADMIN
-     */
+
     @GetMapping("/by-type/{eventType}")
     @PreAuthorize("hasAnyRole('CLIENT', 'ADMIN')")
     public ResponseEntity<Page<EventResponseDto>> getEventsByType(
             @PathVariable EventType eventType,
             Pageable pageable) {
-        Page<EventResponseDto> events = eventService.getEventsByTypeAsDto(eventType, pageable);
-        return ResponseEntity.ok(events);
+        return ResponseEntity.ok(eventService.getEventsByTypeAsDto(eventType, pageable));
     }
-    
-    /**
-     * Get events by installation
-     * Access: CLIENT, ADMIN
-     */
-    @GetMapping("/by-installation/{installationId}")
+
+    @GetMapping("/by-installation/{installationPublicId}")
     @PreAuthorize("hasAnyRole('CLIENT', 'ADMIN')")
     public ResponseEntity<Page<EventResponseDto>> getEventsByInstallation(
-            @PathVariable Long installationId,
+            @PathVariable UUID installationPublicId,
             Pageable pageable) {
-        Page<EventResponseDto> events = eventService.getEventsByInstallationAsDto(installationId, pageable);
-        return ResponseEntity.ok(events);
+        return ResponseEntity.ok(eventService.getEventsByInstallationPublicIdAsDto(installationPublicId, pageable));
     }
 }

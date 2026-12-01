@@ -4,14 +4,20 @@ import com.MyBooking.announcement.domain.AnnouncementPriority;
 import com.MyBooking.announcement.domain.AnnouncementStatus;
 import com.MyBooking.auth.domain.Role;
 import com.MyBooking.employee.domain.Department;
-import java.time.LocalDateTime;
 
+import java.time.LocalDateTime;
+import java.util.UUID;
+
+/**
+ * IDP-T09 (ADR-0021): Narrow announcement response DTO exposing RFC 9562 UUIDv7
+ * identifiers only ({@code publicId}, {@code createdByUserPublicId}).
+ */
 public class AnnouncementResponseDto {
 
-    private Long id;
+    private UUID publicId;
     private String title;
     private String content;
-    private Long createdByUserId;
+    private UUID createdByUserPublicId;
     private String createdByName;
     private AnnouncementPriority priority;
     private AnnouncementStatus status;
@@ -22,14 +28,23 @@ public class AnnouncementResponseDto {
 
     public AnnouncementResponseDto() {}
 
-    public AnnouncementResponseDto(Long id, String title, String content, Long createdByUserId,
-                                   String createdByName, AnnouncementPriority priority,
-                                   AnnouncementStatus status, Department targetDepartment,
-                                   Role targetRole, LocalDateTime createdAt, LocalDateTime updatedAt) {
-        this.id = id;
+    public AnnouncementResponseDto(
+            UUID publicId,
+            String title,
+            String content,
+            UUID createdByUserPublicId,
+            String createdByName,
+            AnnouncementPriority priority,
+            AnnouncementStatus status,
+            Department targetDepartment,
+            Role targetRole,
+            LocalDateTime createdAt,
+            LocalDateTime updatedAt
+    ) {
+        this.publicId = publicId;
         this.title = title;
         this.content = content;
-        this.createdByUserId = createdByUserId;
+        this.createdByUserPublicId = createdByUserPublicId;
         this.createdByName = createdByName;
         this.priority = priority;
         this.status = status;
@@ -39,8 +54,8 @@ public class AnnouncementResponseDto {
         this.updatedAt = updatedAt;
     }
 
-    public Long getId() { return id; }
-    public void setId(Long id) { this.id = id; }
+    public UUID getPublicId() { return publicId; }
+    public void setPublicId(UUID publicId) { this.publicId = publicId; }
 
     public String getTitle() { return title; }
     public void setTitle(String title) { this.title = title; }
@@ -48,8 +63,8 @@ public class AnnouncementResponseDto {
     public String getContent() { return content; }
     public void setContent(String content) { this.content = content; }
 
-    public Long getCreatedByUserId() { return createdByUserId; }
-    public void setCreatedByUserId(Long createdByUserId) { this.createdByUserId = createdByUserId; }
+    public UUID getCreatedByUserPublicId() { return createdByUserPublicId; }
+    public void setCreatedByUserPublicId(UUID createdByUserPublicId) { this.createdByUserPublicId = createdByUserPublicId; }
 
     public String getCreatedByName() { return createdByName; }
     public void setCreatedByName(String createdByName) { this.createdByName = createdByName; }
@@ -72,4 +87,3 @@ public class AnnouncementResponseDto {
     public LocalDateTime getUpdatedAt() { return updatedAt; }
     public void setUpdatedAt(LocalDateTime updatedAt) { this.updatedAt = updatedAt; }
 }
-

@@ -96,16 +96,16 @@ class Phase3ControllerSecurityAlignmentTest {
         Authentication authA = authFor(clientA);
         Authentication authB = authFor(clientB);
 
-        // Client A cannot read Client B's loyalty account by accountId or userId
-        mockMvc.perform(get("/api/loyalty/account/" + accB.getId()).with(authentication(authA)))
-                .andExpect(status().isForbidden());
-        mockMvc.perform(get("/api/loyalty/account/user/" + clientB.getId()).with(authentication(authA)))
-                .andExpect(status().isForbidden());
+        // Client A cannot read Client B's loyalty account by accountPublicId or userPublicId (anti-oracle 404)
+        mockMvc.perform(get("/api/loyalty/account/" + accB.getPublicId()).with(authentication(authA)))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/loyalty/account/user/" + clientB.getPublicId()).with(authentication(authA)))
+                .andExpect(status().isNotFound());
 
         // Client B can read their own loyalty account
-        mockMvc.perform(get("/api/loyalty/account/" + accB.getId()).with(authentication(authB)))
+        mockMvc.perform(get("/api/loyalty/account/" + accB.getPublicId()).with(authentication(authB)))
                 .andExpect(status().isOk());
-        mockMvc.perform(get("/api/loyalty/account/user/" + clientB.getId()).with(authentication(authB)))
+        mockMvc.perform(get("/api/loyalty/account/user/" + clientB.getPublicId()).with(authentication(authB)))
                 .andExpect(status().isOk());
     }
 

@@ -1,15 +1,16 @@
 package com.MyBooking.loyalty.dto;
 
 import jakarta.validation.constraints.*;
+import java.util.UUID;
 
 /**
- * DTO for redeeming points requests
+ * IDP-T09 (ADR-0021 / OWASP API3:2023): Narrow redeem-points request DTO.
+ * {@code userPublicId} is optional and strictly ignored on client self-redemption
+ * endpoints (used only by admin redemption endpoints).
  */
 public class RedeemPointsRequestDto {
 
-    @NotNull(message = "User ID is required")
-    @Min(value = 1, message = "User ID must be positive")
-    private Long userId;
+    private UUID userPublicId;
 
     @NotNull(message = "Points is required")
     @Min(value = 100, message = "Minimum redemption is 100 points")
@@ -20,46 +21,14 @@ public class RedeemPointsRequestDto {
     @Size(max = 500, message = "Reason cannot exceed 500 characters")
     private String reason;
 
-    // Constructors
     public RedeemPointsRequestDto() {}
 
-    public RedeemPointsRequestDto(Long userId, Integer points, String reason) {
-        this.userId = userId;
-        this.points = points;
-        this.reason = reason;
-    }
+    public UUID getUserPublicId() { return userPublicId; }
+    public void setUserPublicId(UUID userPublicId) { this.userPublicId = userPublicId; }
 
-    // Getters and Setters
-    public Long getUserId() {
-        return userId;
-    }
+    public Integer getPoints() { return points; }
+    public void setPoints(Integer points) { this.points = points; }
 
-    public void setUserId(Long userId) {
-        this.userId = userId;
-    }
-
-    public Integer getPoints() {
-        return points;
-    }
-
-    public void setPoints(Integer points) {
-        this.points = points;
-    }
-
-    public String getReason() {
-        return reason;
-    }
-
-    public void setReason(String reason) {
-        this.reason = reason;
-    }
-
-    @Override
-    public String toString() {
-        return "RedeemPointsRequestDto{" +
-                "userId=" + userId +
-                ", points=" + points +
-                ", reason='" + reason + '\'' +
-                '}';
-    }
+    public String getReason() { return reason; }
+    public void setReason(String reason) { this.reason = reason; }
 }

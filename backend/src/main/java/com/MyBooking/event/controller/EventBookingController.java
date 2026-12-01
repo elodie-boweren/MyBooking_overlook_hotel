@@ -1,9 +1,9 @@
 package com.MyBooking.event.controller;
 
 import com.MyBooking.common.security.UserPrincipal;
+import com.MyBooking.event.domain.EventBookingStatus;
 import com.MyBooking.event.dto.EventBookingCreateRequestDto;
 import com.MyBooking.event.dto.EventBookingResponseDto;
-import com.MyBooking.event.domain.EventBookingStatus;
 import com.MyBooking.event.service.EventService;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.Page;
@@ -14,105 +14,73 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.UUID;
+
+/**
+ * IDP-T09 (ADR-0021 / T-06 / T-07): Event booking controller using RFC 9562 UUIDv7
+ * identifiers and ownership-scoped uniform anti-oracle 404 responses.
+ */
 @RestController
 @RequestMapping("/api/event-bookings")
 public class EventBookingController {
-    
+
     private final EventService eventService;
-    
+
     public EventBookingController(EventService eventService) {
         this.eventService = eventService;
     }
-    
-    /**
-     * Create event booking
-     * Access: CLIENT only
-     */
+
     @PostMapping
     @PreAuthorize("hasRole('CLIENT')")
     public ResponseEntity<EventBookingResponseDto> createEventBooking(
             @AuthenticationPrincipal UserPrincipal principal,
             @Valid @RequestBody EventBookingCreateRequestDto request) {
-        Long clientId = principal.getId();
-        EventBookingResponseDto booking = eventService.createEventBookingAsDto(request, clientId);
+        EventBookingResponseDto booking = eventService.createEventBookingAsDto(request, principal.getId());
         return ResponseEntity.status(HttpStatus.CREATED).body(booking);
     }
-    
-    /**
-     * Get my event bookings
-     * Access: CLIENT only
-     */
+
     @GetMapping("/my")
     @PreAuthorize("hasRole('CLIENT')")
     public ResponseEntity<Page<EventBookingResponseDto>> getMyEventBookings(
             @AuthenticationPrincipal UserPrincipal principal,
             Pageable pageable) {
-        Long clientId = principal.getId();
-        Page<EventBookingResponseDto> bookings = eventService.getEventBookingsByUserAsDto(clientId, pageable);
-        return ResponseEntity.ok(bookings);
+        return ResponseEntity.ok(eventService.getEventBookingsByUserAsDto(principal.getId(), pageable));
     }
-    
-    /**
-     * Get event booking details
-     * Access: CLIENT (own bookings only)
-     */
-    @GetMapping("/{bookingId}")
+
+    @GetMapping("/{bookingPublicId}")
     @PreAuthorize("hasRole('CLIENT')")
-    public ResponseEntity<EventBookingResponseDto> getEventBookingById(
+    public ResponseEntity<EventBookingResponseDto> getEventBookingByPublicId(
             @AuthenticationPrincipal UserPrincipal principal,
-            @PathVariable Long bookingId) {
-        Long clientId = principal.getId();
-        EventBookingResponseDto booking = eventService.getEventBookingByIdAsDto(bookingId, clientId);
-        return ResponseEntity.ok(booking);
+            @PathVariable UUID bookingPublicId) {
+        return ResponseEntity.ok(eventService.getEventBookingByPublicIdAsDto(bookingPublicId, principal.getId()));
     }
-    
-    /**
-     * Cancel event booking
-     * Access: CLIENT (own bookings only)
-     */
-    @PutMapping("/{bookingId}/cancel")
+
+    @PutMapping("/{bookingPublicId}/cancel")
     @PreAuthorize("hasRole('CLIENT')")
     public ResponseEntity<EventBookingResponseDto> cancelEventBooking(
             @AuthenticationPrincipal UserPrincipal principal,
-            @PathVariable Long bookingId,
+            @PathVariable UUID bookingPublicId,
             @RequestParam(required = false) String reason) {
-        Long clientId = principal.getId();
-        EventBookingResponseDto booking = eventService.cancelEventBookingAsDto(bookingId, clientId, reason);
-        return ResponseEntity.ok(booking);
+        return ResponseEntity.ok(eventService.cancelEventBookingByPublicIdAsDto(bookingPublicId, principal.getId(), reason));
     }
-    
-    /**
-     * Get all event bookings (admin view)
-     * Access: ADMIN only
-     */
+
     @GetMapping
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Page<EventBookingResponseDto>> getAllEventBookings(Pageable pageable) {
-        Page<EventBookingResponseDto> bookings = eventService.getAllEventBookingsAsDto(pageable);
-        return ResponseEntity.ok(bookings);
+        return ResponseEntity.ok(eventService.getAllEventBookingsAsDto(pageable));
     }
-    
-    /**
-     * Get event booking details (admin view)
-     * Access: ADMIN only
-     */
-    @GetMapping("/admin/{bookingId}")
+
+    @GetMapping("/admin/{bookingPublicId}")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<EventBookingResponseDto> getEventBookingByIdAdmin(@PathVariable Long bookingId) {
-        EventBookingResponseDto booking = eventService.getEventBookingByIdAsDto(bookingId);
-        return ResponseEntity.ok(booking);
+    public ResponseEntity<EventBookingResponseDto> getEventBookingByPublicIdAdmin(@PathVariable UUID bookingPublicId) {
+        return ResponseEntity.ok(eventService.getEventBookingByPublicIdAsDto(bookingPublicId));
     }
-    
-    /**
-     * Update event booking status
-     * Access: ADMIN only
-     */
-    @PutMapping("/{bookingId}/status")
+
+    @PutMapping("/{bookingPublicId}/status")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<EventBookingResponseDto> updateEventBookingStatus(
-            @PathVariable Long bookingId,
+            @PathVariable UUID bookingPublicId,
             @RequestParam EventBookingStatus status) {
-        EventBookingResponseDto booking = eventService.updateEventBookingStatusAsDto(bookingId, status);
-        return ResponseEntity.ok(booking);
+        return ResponseEntity.ok(eventService.updateEventBookingStatusByPublicIdAsDto(bookingPublicId, status));
     }
 }

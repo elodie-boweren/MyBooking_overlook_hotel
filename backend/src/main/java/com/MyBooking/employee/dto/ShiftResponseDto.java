@@ -1,34 +1,44 @@
 package com.MyBooking.employee.dto;
 
 import java.time.LocalDateTime;
+import java.util.UUID;
 
+/**
+ * IDP-T09 (ADR-0021): Narrow shift response DTO exposing RFC 9562 UUIDv7 identifiers only
+ * ({@code publicId}, {@code employeePublicId}).
+ */
 public class ShiftResponseDto {
-    private Long id;
-    private Long employeeId;
+
+    private UUID publicId;
+    private UUID employeePublicId;
     private String employeeName;
     private String employeeEmail;
     private LocalDateTime startAt;
     private LocalDateTime endAt;
 
-    // Constructors
     public ShiftResponseDto() {}
 
-    public ShiftResponseDto(Long id, Long employeeId, String employeeName, String employeeEmail, 
-                           LocalDateTime startAt, LocalDateTime endAt) {
-        this.id = id;
-        this.employeeId = employeeId;
+    public ShiftResponseDto(
+            UUID publicId,
+            UUID employeePublicId,
+            String employeeName,
+            String employeeEmail,
+            LocalDateTime startAt,
+            LocalDateTime endAt
+    ) {
+        this.publicId = publicId;
+        this.employeePublicId = employeePublicId;
         this.employeeName = employeeName;
         this.employeeEmail = employeeEmail;
         this.startAt = startAt;
         this.endAt = endAt;
     }
 
-    // Getters and Setters
-    public Long getId() { return id; }
-    public void setId(Long id) { this.id = id; }
+    public UUID getPublicId() { return publicId; }
+    public void setPublicId(UUID publicId) { this.publicId = publicId; }
 
-    public Long getEmployeeId() { return employeeId; }
-    public void setEmployeeId(Long employeeId) { this.employeeId = employeeId; }
+    public UUID getEmployeePublicId() { return employeePublicId; }
+    public void setEmployeePublicId(UUID employeePublicId) { this.employeePublicId = employeePublicId; }
 
     public String getEmployeeName() { return employeeName; }
     public void setEmployeeName(String employeeName) { this.employeeName = employeeName; }

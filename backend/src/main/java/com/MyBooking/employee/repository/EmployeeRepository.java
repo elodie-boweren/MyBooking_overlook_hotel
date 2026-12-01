@@ -22,6 +22,7 @@ public interface EmployeeRepository extends JpaRepository<Employee, Long> {
 
     // ==================== BASIC QUERIES ====================
 
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"user"})
     Optional<Employee> findByPublicId(UUID publicId);
 
     boolean existsByPublicId(UUID publicId);
@@ -29,6 +30,7 @@ public interface EmployeeRepository extends JpaRepository<Employee, Long> {
     /**
      * Find employee by user ID
      */
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"user"})
     Optional<Employee> findByUserId(Long userId);
 
     /**

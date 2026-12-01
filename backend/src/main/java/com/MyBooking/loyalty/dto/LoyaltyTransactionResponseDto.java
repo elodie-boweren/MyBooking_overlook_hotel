@@ -2,144 +2,55 @@ package com.MyBooking.loyalty.dto;
 
 import com.MyBooking.loyalty.domain.LoyaltyTxType;
 import java.time.LocalDateTime;
+import java.util.UUID;
 
 /**
- * DTO for loyalty transaction responses
+ * IDP-T09 (ADR-0021): Narrow loyalty transaction response DTO exposing RFC 9562 UUIDv7
+ * identifiers only ({@code publicId}, {@code accountPublicId}, {@code userPublicId},
+ * optional {@code reservationPublicId}).
  */
 public class LoyaltyTransactionResponseDto {
 
-    private Long id;
-
-    private Long accountId;
-
-    private Long userId;
-
+    private UUID publicId;
+    private UUID accountPublicId;
+    private UUID userPublicId;
     private String userName;
-
     private String userEmail;
-
     private LoyaltyTxType type;
-
     private Integer points;
-
-    private Long reservationId;
-
+    private UUID reservationPublicId;
     private String reservationNumber;
-
     private LocalDateTime createdAt;
 
-    // Constructors
     public LoyaltyTransactionResponseDto() {}
 
-    public LoyaltyTransactionResponseDto(Long id, Long accountId, Long userId, String userName,
-                                       String userEmail, LoyaltyTxType type, Integer points,
-                                       Long reservationId, String reservationNumber, LocalDateTime createdAt) {
-        this.id = id;
-        this.accountId = accountId;
-        this.userId = userId;
-        this.userName = userName;
-        this.userEmail = userEmail;
-        this.type = type;
-        this.points = points;
-        this.reservationId = reservationId;
-        this.reservationNumber = reservationNumber;
-        this.createdAt = createdAt;
-    }
+    public UUID getPublicId() { return publicId; }
+    public void setPublicId(UUID publicId) { this.publicId = publicId; }
 
-    // Getters and Setters
-    public Long getId() {
-        return id;
-    }
+    public UUID getAccountPublicId() { return accountPublicId; }
+    public void setAccountPublicId(UUID accountPublicId) { this.accountPublicId = accountPublicId; }
 
-    public void setId(Long id) {
-        this.id = id;
-    }
+    public UUID getUserPublicId() { return userPublicId; }
+    public void setUserPublicId(UUID userPublicId) { this.userPublicId = userPublicId; }
 
-    public Long getAccountId() {
-        return accountId;
-    }
+    public String getUserName() { return userName; }
+    public void setUserName(String userName) { this.userName = userName; }
 
-    public void setAccountId(Long accountId) {
-        this.accountId = accountId;
-    }
+    public String getUserEmail() { return userEmail; }
+    public void setUserEmail(String userEmail) { this.userEmail = userEmail; }
 
-    public Long getUserId() {
-        return userId;
-    }
+    public LoyaltyTxType getType() { return type; }
+    public void setType(LoyaltyTxType type) { this.type = type; }
 
-    public void setUserId(Long userId) {
-        this.userId = userId;
-    }
+    public Integer getPoints() { return points; }
+    public void setPoints(Integer points) { this.points = points; }
 
-    public String getUserName() {
-        return userName;
-    }
+    public UUID getReservationPublicId() { return reservationPublicId; }
+    public void setReservationPublicId(UUID reservationPublicId) { this.reservationPublicId = reservationPublicId; }
 
-    public void setUserName(String userName) {
-        this.userName = userName;
-    }
+    public String getReservationNumber() { return reservationNumber; }
+    public void setReservationNumber(String reservationNumber) { this.reservationNumber = reservationNumber; }
 
-    public String getUserEmail() {
-        return userEmail;
-    }
-
-    public void setUserEmail(String userEmail) {
-        this.userEmail = userEmail;
-    }
-
-    public LoyaltyTxType getType() {
-        return type;
-    }
-
-    public void setType(LoyaltyTxType type) {
-        this.type = type;
-    }
-
-    public Integer getPoints() {
-        return points;
-    }
-
-    public void setPoints(Integer points) {
-        this.points = points;
-    }
-
-    public Long getReservationId() {
-        return reservationId;
-    }
-
-    public void setReservationId(Long reservationId) {
-        this.reservationId = reservationId;
-    }
-
-    public String getReservationNumber() {
-        return reservationNumber;
-    }
-
-    public void setReservationNumber(String reservationNumber) {
-        this.reservationNumber = reservationNumber;
-    }
-
-    public LocalDateTime getCreatedAt() {
-        return createdAt;
-    }
-
-    public void setCreatedAt(LocalDateTime createdAt) {
-        this.createdAt = createdAt;
-    }
-
-    @Override
-    public String toString() {
-        return "LoyaltyTransactionResponseDto{" +
-                "id=" + id +
-                ", accountId=" + accountId +
-                ", userId=" + userId +
-                ", userName='" + userName + '\'' +
-                ", userEmail='" + userEmail + '\'' +
-                ", type=" + type +
-                ", points=" + points +
-                ", reservationId=" + reservationId +
-                ", reservationNumber='" + reservationNumber + '\'' +
-                ", createdAt=" + createdAt +
-                '}';
-    }
+    public LocalDateTime getCreatedAt() { return createdAt; }
+    public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
 }

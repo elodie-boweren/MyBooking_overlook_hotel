@@ -5,6 +5,7 @@ import com.MyBooking.auth.domain.User;
 import com.MyBooking.auth.repository.UserRepository;
 import com.MyBooking.common.exception.BusinessRuleException;
 import com.MyBooking.common.exception.NotFoundException;
+import com.MyBooking.common.security.HotelSecurityEvaluator;
 import com.MyBooking.announcement.domain.*;
 import com.MyBooking.announcement.dto.*;
 import com.MyBooking.announcement.repository.*;
@@ -23,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 @Service
 @Transactional
@@ -446,16 +448,89 @@ public class AnnouncementService {
         }
     }
 
+    // ==================== IDP-T09 UUIDv7 PUBLIC API METHODS ====================
+
+    @Transactional(readOnly = true)
+    public AnnouncementResponseDto getAnnouncementByPublicIdForUserAsDto(UUID announcementPublicId, Long userId) {
+        User user = userRepository.findById(userId)
+            .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+        Announcement announcement = announcementRepository.findByPublicId(announcementPublicId)
+            .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+        assertUserCanAccessAnnouncementOrNotFound(user, announcement);
+        return toAnnouncementDto(announcement);
+    }
+
+    public AnnouncementResponseDto updateAnnouncementByPublicIdAsDto(
+            UUID announcementPublicId, AnnouncementUpdateRequestDto request) {
+        Announcement announcement = announcementRepository.findByPublicId(announcementPublicId)
+            .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+        return updateAnnouncementAsDto(announcement.getId(), request);
+    }
+
+    public AnnouncementResponseDto archiveAnnouncementByPublicIdAsDto(UUID announcementPublicId) {
+        Announcement announcement = announcementRepository.findByPublicId(announcementPublicId)
+            .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+        return archiveAnnouncementAsDto(announcement.getId());
+    }
+
+    public AnnouncementReplyResponseDto addReplyByPublicIdAsDto(
+            UUID announcementPublicId, Long userId, AnnouncementReplyRequestDto request) {
+        User user = userRepository.findById(userId)
+            .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+        Announcement announcement = announcementRepository.findByPublicId(announcementPublicId)
+            .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+        Announcement locked = announcementRepository.findByIdForUpdate(announcement.getId())
+            .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+        assertUserCanAccessAnnouncementOrNotFound(user, locked);
+
+        AnnouncementReply reply = addReply(locked.getId(), userId, request.getMessage());
+        return toReplyDto(reply);
+    }
+
+    @Transactional(readOnly = true)
+    public List<AnnouncementReplyResponseDto> getRepliesByPublicIdAsDto(UUID announcementPublicId, Long userId) {
+        User user = userRepository.findById(userId)
+            .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+        Announcement announcement = announcementRepository.findByPublicId(announcementPublicId)
+            .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+        assertUserCanAccessAnnouncementOrNotFound(user, announcement);
+
+        return announcementReplyRepository.findByAnnouncementOrderByCreatedAtAsc(announcement)
+                .stream()
+                .map(this::toReplyDto)
+                .toList();
+    }
+
+    private void assertUserCanAccessAnnouncementOrNotFound(User user, Announcement announcement) {
+        if (user.getRole() == Role.ADMIN) {
+            return;
+        }
+        if (announcement.getStatus() != AnnouncementStatus.PUBLISHED) {
+            throw HotelSecurityEvaluator.resourceNotFound();
+        }
+        Department userDepartment = resolveUserDepartment(user.getId());
+        Department targetDepartment = announcement.getTargetDepartment();
+        boolean departmentMatches = targetDepartment == null
+                || targetDepartment == Department.ALL
+                || targetDepartment == userDepartment;
+        boolean roleMatches = announcement.getTargetRole() == null
+                || announcement.getTargetRole() == user.getRole();
+
+        if (!departmentMatches || !roleMatches) {
+            throw HotelSecurityEvaluator.resourceNotFound();
+        }
+    }
+
     private AnnouncementResponseDto toAnnouncementDto(Announcement announcement) {
         User creator = announcement.getCreatedBy();
         String creatorName = creator != null
                 ? (creator.getFirstName() + " " + creator.getLastName()).trim()
                 : "";
         return new AnnouncementResponseDto(
-                announcement.getId(),
+                announcement.getPublicId(),
                 announcement.getTitle(),
                 announcement.getContent(),
-                creator != null ? creator.getId() : null,
+                creator != null ? creator.getPublicId() : null,
                 creatorName,
                 announcement.getPriority(),
                 announcement.getStatus(),
@@ -472,9 +547,9 @@ public class AnnouncementService {
                 ? (author.getFirstName() + " " + author.getLastName()).trim()
                 : "";
         return new AnnouncementReplyResponseDto(
-                reply.getId(),
-                reply.getAnnouncement() != null ? reply.getAnnouncement().getId() : null,
-                author != null ? author.getId() : null,
+                reply.getPublicId(),
+                reply.getAnnouncement() != null ? reply.getAnnouncement().getPublicId() : null,
+                author != null ? author.getPublicId() : null,
                 authorName,
                 reply.getMessage(),
                 reply.getCreatedAt()

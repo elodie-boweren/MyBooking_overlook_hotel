@@ -1,9 +1,10 @@
 package com.MyBooking.employee.controller;
 
 import com.MyBooking.common.security.UserPrincipal;
+import com.MyBooking.employee.domain.*;
 import com.MyBooking.employee.dto.*;
 import com.MyBooking.employee.service.EmployeeService;
-import com.MyBooking.employee.domain.*;
+import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -13,13 +14,18 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
-import jakarta.validation.Valid;
 import java.time.LocalDate;
-import java.util.List;
+import java.util.UUID;
 
+/**
+ * IDP-T09 (ADR-0021 / T-06 / T-07 / T-08):
+ * Employee self-service workspace controller enforcing {@code @hotelSecurity.isActiveEmployee}
+ * and {@code hasDefaultPropertyAccess}, RFC 9562 UUIDv7 identifiers, dedicated
+ * {@code Employee.publicId} ({@code employeePublicId}), and anti-oracle 404 task ownership.
+ */
 @RestController
 @RequestMapping("/api/employee")
-@PreAuthorize("hasRole('EMPLOYEE')")
+@PreAuthorize("hasRole('EMPLOYEE') and @hotelSecurity.isActiveEmployee(authentication) and @hotelSecurity.hasDefaultPropertyAccess(authentication)")
 public class EmployeeController {
 
     @Autowired
@@ -29,10 +35,8 @@ public class EmployeeController {
 
     @GetMapping("/profile")
     public ResponseEntity<EmployeeResponseDto> getMyProfile(@AuthenticationPrincipal UserPrincipal principal) {
-        Long userId = principal.getId();
-        Employee employee = employeeService.getEmployeeByUserId(userId);
-        EmployeeResponseDto response = convertToEmployeeResponseDto(employee);
-        return ResponseEntity.ok(response);
+        Employee employee = employeeService.getEmployeeByUserId(principal.getId());
+        return ResponseEntity.ok(convertToEmployeeResponseDto(employee));
     }
 
     // ==================== TASK MANAGEMENT ====================
@@ -42,29 +46,20 @@ public class EmployeeController {
             @AuthenticationPrincipal UserPrincipal principal,
             @RequestParam(required = false) TaskStatus status,
             Pageable pageable) {
-        Long userId = principal.getId();
-        Page<EmployeeTask> tasks = employeeService.getEmployeeTasks(userId, status, pageable);
-        Page<TaskResponseDto> response = tasks.map(this::convertToTaskResponseDto);
-        return ResponseEntity.ok(response);
+        UUID empPublicId = employeeService.resolveEmployeePublicId(principal.getId());
+        Page<EmployeeTask> tasks = employeeService.getEmployeeTasks(principal.getId(), status, pageable);
+        return ResponseEntity.ok(tasks.map(t -> convertToTaskResponseDto(t, empPublicId)));
     }
 
-    @PutMapping("/tasks/{taskId}")
+    @PutMapping("/tasks/{taskPublicId}")
     public ResponseEntity<TaskResponseDto> updateMyTask(
             @AuthenticationPrincipal UserPrincipal principal,
-            @PathVariable Long taskId,
+            @PathVariable UUID taskPublicId,
             @Valid @RequestBody TaskUpdateRequestDto request) {
-        Long userId = principal.getId();
-        // Verify the task belongs to this employee
-        EmployeeTask task = employeeService.getEmployeeTasks(userId, null, Pageable.unpaged())
-                .getContent()
-                .stream()
-                .filter(t -> t.getId().equals(taskId))
-                .findFirst()
-                .orElseThrow(() -> new com.MyBooking.common.exception.NotFoundException("Task not found or not assigned to you"));
-        
-        EmployeeTask updatedTask = employeeService.updateTaskStatus(taskId, request.getStatus(), request.getNote());
-        TaskResponseDto response = convertToTaskResponseDto(updatedTask);
-        return ResponseEntity.ok(response);
+        EmployeeTask updatedTask = employeeService.updateMyTaskByPublicId(
+            principal.getId(), taskPublicId, request.getStatus(), request.getNote());
+        UUID empPublicId = employeeService.resolveEmployeePublicId(principal.getId());
+        return ResponseEntity.ok(convertToTaskResponseDto(updatedTask, empPublicId));
     }
 
     // ==================== LEAVE REQUEST MANAGEMENT ====================
@@ -73,10 +68,10 @@ public class EmployeeController {
     public ResponseEntity<LeaveRequestResponseDto> createLeaveRequest(
             @AuthenticationPrincipal UserPrincipal principal,
             @Valid @RequestBody LeaveRequestCreateRequestDto request) {
-        Long userId = principal.getId();
-        LeaveRequest leaveRequest = employeeService.createLeaveRequest(userId, request.getFromDate(), request.getToDate(), request.getReason());
-        LeaveRequestResponseDto response = convertToLeaveRequestResponseDto(leaveRequest);
-        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+        LeaveRequest leaveRequest = employeeService.createLeaveRequest(
+            principal.getId(), request.getFromDate(), request.getToDate(), request.getReason());
+        UUID empPublicId = employeeService.resolveEmployeePublicId(principal.getId());
+        return ResponseEntity.status(HttpStatus.CREATED).body(convertToLeaveRequestResponseDto(leaveRequest, empPublicId));
     }
 
     @GetMapping("/leave-requests")
@@ -84,10 +79,9 @@ public class EmployeeController {
             @AuthenticationPrincipal UserPrincipal principal,
             @RequestParam(required = false) LeaveRequestStatus status,
             Pageable pageable) {
-        Long userId = principal.getId();
-        Page<LeaveRequest> requests = employeeService.getEmployeeLeaveRequests(userId, status, pageable);
-        Page<LeaveRequestResponseDto> response = requests.map(this::convertToLeaveRequestResponseDto);
-        return ResponseEntity.ok(response);
+        UUID empPublicId = employeeService.resolveEmployeePublicId(principal.getId());
+        Page<LeaveRequest> requests = employeeService.getEmployeeLeaveRequests(principal.getId(), status, pageable);
+        return ResponseEntity.ok(requests.map(r -> convertToLeaveRequestResponseDto(r, empPublicId)));
     }
 
     // ==================== TRAINING MANAGEMENT ====================
@@ -97,21 +91,20 @@ public class EmployeeController {
             @AuthenticationPrincipal UserPrincipal principal,
             @RequestParam(required = false) TrainingStatus status,
             Pageable pageable) {
-        Long userId = principal.getId();
-        Page<EmployeeTraining> trainings = employeeService.getEmployeeTrainings(userId, status, pageable);
-        Page<EmployeeTrainingResponseDto> response = trainings.map(this::convertToEmployeeTrainingResponseDto);
-        return ResponseEntity.ok(response);
+        UUID empPublicId = employeeService.resolveEmployeePublicId(principal.getId());
+        Page<EmployeeTraining> trainings = employeeService.getEmployeeTrainings(principal.getId(), status, pageable);
+        return ResponseEntity.ok(trainings.map(t -> convertToEmployeeTrainingResponseDto(t, empPublicId)));
     }
 
-    @PutMapping("/trainings/{trainingId}/status")
+    @PutMapping("/trainings/{trainingPublicId}/status")
     public ResponseEntity<EmployeeTrainingResponseDto> updateMyTrainingStatus(
             @AuthenticationPrincipal UserPrincipal principal,
-            @PathVariable Long trainingId,
+            @PathVariable UUID trainingPublicId,
             @Valid @RequestBody EmployeeTrainingUpdateRequestDto request) {
-        Long userId = principal.getId();
-        EmployeeTraining employeeTraining = employeeService.updateEmployeeTrainingStatus(userId, trainingId, request.getStatus());
-        EmployeeTrainingResponseDto response = convertToEmployeeTrainingResponseDto(employeeTraining);
-        return ResponseEntity.ok(response);
+        EmployeeTraining employeeTraining = employeeService.updateMyTrainingStatusByPublicId(
+            principal.getId(), trainingPublicId, request.getStatus());
+        UUID empPublicId = employeeService.resolveEmployeePublicId(principal.getId());
+        return ResponseEntity.ok(convertToEmployeeTrainingResponseDto(employeeTraining, empPublicId));
     }
 
     // ==================== SHIFT MANAGEMENT ====================
@@ -120,10 +113,9 @@ public class EmployeeController {
     public ResponseEntity<Page<ShiftResponseDto>> getMyShifts(
             @AuthenticationPrincipal UserPrincipal principal,
             Pageable pageable) {
-        Long userId = principal.getId();
-        Page<Shift> shifts = employeeService.getEmployeeShifts(userId, pageable);
-        Page<ShiftResponseDto> response = shifts.map(this::convertToShiftResponseDto);
-        return ResponseEntity.ok(response);
+        UUID empPublicId = employeeService.resolveEmployeePublicId(principal.getId());
+        Page<Shift> shifts = employeeService.getEmployeeShifts(principal.getId(), pageable);
+        return ResponseEntity.ok(shifts.map(s -> convertToShiftResponseDto(s, empPublicId)));
     }
 
     // ==================== AVAILABILITY CHECKS ====================
@@ -133,25 +125,21 @@ public class EmployeeController {
         Long userId = principal.getId();
         boolean available = employeeService.isEmployeeAvailableForTask(userId);
         Employee employee = employeeService.getEmployeeByUserId(userId);
-        
+
         String reason = "ACTIVE";
         if (employee.getStatus() != EmployeeStatus.ACTIVE) {
             reason = "INACTIVE";
         } else if (employeeService.hasInProgressTraining(userId)) {
             reason = "IN_TRAINING";
-        } else {
-            // Check for approved leave
-            LocalDate today = LocalDate.now();
-            if (!employeeService.isEmployeeAvailableForShift(userId, today)) {
-                reason = "ON_LEAVE";
-            }
+        } else if (!employeeService.isEmployeeAvailableForShift(userId, LocalDate.now())) {
+            reason = "ON_LEAVE";
         }
-        
+
         EmployeeAvailabilityDto response = new EmployeeAvailabilityDto(
-                userId,
-                employee.getUser().getFirstName() + " " + employee.getUser().getLastName(),
-                available,
-                reason
+            employee.getPublicId(),
+            employee.getUser().getFirstName() + " " + employee.getUser().getLastName(),
+            available,
+            reason
         );
         return ResponseEntity.ok(response);
     }
@@ -160,70 +148,75 @@ public class EmployeeController {
 
     private EmployeeResponseDto convertToEmployeeResponseDto(Employee employee) {
         return new EmployeeResponseDto(
-                employee.getUserId(),
-                employee.getUser().getEmail(),
-                employee.getUser().getFirstName(),
-                employee.getUser().getLastName(),
-                employee.getStatus(),
-                employee.getJobTitle(),
-                employee.getDepartment(),
-                employee.getCreatedAt(),
-                employee.getUpdatedAt()
+            employee.getPublicId(),
+            employee.getUser().getPublicId(),
+            employee.getUser().getEmail(),
+            employee.getUser().getFirstName(),
+            employee.getUser().getLastName(),
+            employee.getStatus(),
+            employee.getJobTitle(),
+            employee.getDepartment(),
+            employee.getCreatedAt(),
+            employee.getUpdatedAt()
         );
     }
 
-    private TaskResponseDto convertToTaskResponseDto(EmployeeTask task) {
+    private TaskResponseDto convertToTaskResponseDto(EmployeeTask task, UUID employeePublicId) {
+        UUID resolvedEmpPublicId = employeePublicId != null ? employeePublicId : task.getEmployee().getPublicId();
         return new TaskResponseDto(
-                task.getId(),
-                task.getEmployee().getId(),
-                task.getEmployee().getFirstName() + " " + task.getEmployee().getLastName(),
-                task.getEmployee().getEmail(),
-                task.getTitle(),
-                task.getDescription(),
-                task.getStatus(),
-                task.getNote(),
-                task.getPhotoUrl(),
-                task.getCreatedAt(),
-                task.getUpdatedAt()
+            task.getPublicId(),
+            resolvedEmpPublicId,
+            task.getEmployee().getFirstName() + " " + task.getEmployee().getLastName(),
+            task.getEmployee().getEmail(),
+            task.getTitle(),
+            task.getDescription(),
+            task.getStatus(),
+            task.getNote(),
+            task.getPhotoUrl(),
+            task.getCreatedAt(),
+            task.getUpdatedAt()
         );
     }
 
-    private LeaveRequestResponseDto convertToLeaveRequestResponseDto(LeaveRequest request) {
+    private LeaveRequestResponseDto convertToLeaveRequestResponseDto(LeaveRequest request, UUID employeePublicId) {
+        UUID resolvedEmpPublicId = employeePublicId != null ? employeePublicId : request.getEmployee().getPublicId();
         return new LeaveRequestResponseDto(
-                request.getId(),
-                request.getEmployee().getId(),
-                request.getEmployee().getFirstName() + " " + request.getEmployee().getLastName(),
-                request.getEmployee().getEmail(),
-                request.getFromDate(),
-                request.getToDate(),
-                request.getStatus(),
-                request.getReason()
+            request.getPublicId(),
+            resolvedEmpPublicId,
+            request.getEmployee().getFirstName() + " " + request.getEmployee().getLastName(),
+            request.getEmployee().getEmail(),
+            request.getFromDate(),
+            request.getToDate(),
+            request.getStatus(),
+            request.getReason()
         );
     }
 
-    private EmployeeTrainingResponseDto convertToEmployeeTrainingResponseDto(EmployeeTraining employeeTraining) {
+    private EmployeeTrainingResponseDto convertToEmployeeTrainingResponseDto(EmployeeTraining et, UUID employeePublicId) {
+        UUID resolvedEmpPublicId = employeePublicId != null ? employeePublicId : et.getEmployee().getPublicId();
         return new EmployeeTrainingResponseDto(
-                employeeTraining.getEmployee().getId(),
-                employeeTraining.getEmployee().getFirstName() + " " + employeeTraining.getEmployee().getLastName(),
-                employeeTraining.getEmployee().getEmail(),
-                employeeTraining.getTraining().getId(),
-                employeeTraining.getTraining().getTitle(),
-                employeeTraining.getTraining().getStartDate(),
-                employeeTraining.getTraining().getEndDate(),
-                employeeTraining.getStatus(),
-                employeeTraining.getAssignedAt(),
-                employeeTraining.getCompletedAt()
+            resolvedEmpPublicId,
+            et.getEmployee().getFirstName() + " " + et.getEmployee().getLastName(),
+            et.getEmployee().getEmail(),
+            et.getTraining().getPublicId(),
+            et.getTraining().getTitle(),
+            et.getTraining().getStartDate(),
+            et.getTraining().getEndDate(),
+            et.getStatus(),
+            et.getAssignedAt(),
+            et.getCompletedAt()
         );
     }
 
-    private ShiftResponseDto convertToShiftResponseDto(Shift shift) {
+    private ShiftResponseDto convertToShiftResponseDto(Shift shift, UUID employeePublicId) {
+        UUID resolvedEmpPublicId = employeePublicId != null ? employeePublicId : shift.getEmployee().getPublicId();
         return new ShiftResponseDto(
-                shift.getId(),
-                shift.getEmployee().getId(),
-                shift.getEmployee().getFirstName() + " " + shift.getEmployee().getLastName(),
-                shift.getEmployee().getLastName(),
-                shift.getStartAt(),
-                shift.getEndAt()
+            shift.getPublicId(),
+            resolvedEmpPublicId,
+            shift.getEmployee().getFirstName() + " " + shift.getEmployee().getLastName(),
+            shift.getEmployee().getEmail(),
+            shift.getStartAt(),
+            shift.getEndAt()
         );
     }
 }

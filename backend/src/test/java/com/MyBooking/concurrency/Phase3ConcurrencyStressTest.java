@@ -106,7 +106,7 @@ class Phase3ConcurrencyStressTest {
                 try {
                     start.await();
                     eventService.createEventBookingAsDto(
-                            new EventBookingCreateRequestDto(event.getId(), null, 1, "Stress test"),
+                            new EventBookingCreateRequestDto(event.getPublicId(), null, 1, "Stress test"),
                             userId);
                     successes.incrementAndGet();
                 } catch (Exception ex) {

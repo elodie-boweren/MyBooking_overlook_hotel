@@ -20,8 +20,10 @@ public interface EmployeeTaskRepository extends JpaRepository<EmployeeTask, Long
 
     // ==================== BASIC QUERIES ====================
 
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"employee"})
     Optional<EmployeeTask> findByPublicId(UUID publicId);
 
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"employee"})
     Optional<EmployeeTask> findByPublicIdAndEmployeeId(UUID publicId, Long employeeId);
 
     boolean existsByPublicId(UUID publicId);

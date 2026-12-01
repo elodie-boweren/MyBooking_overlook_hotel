@@ -9,6 +9,7 @@ import com.MyBooking.auth.domain.User;
 import com.MyBooking.auth.repository.UserRepository;
 import com.MyBooking.common.exception.BusinessRuleException;
 import com.MyBooking.common.exception.NotFoundException;
+import com.MyBooking.common.security.HotelSecurityEvaluator;
 import com.MyBooking.loyalty.domain.LoyaltyAccount;
 import com.MyBooking.loyalty.domain.LoyaltyTransaction;
 import com.MyBooking.loyalty.domain.LoyaltyTxType;
@@ -27,6 +28,7 @@ import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 @Service
 @Transactional
@@ -727,11 +729,77 @@ public class LoyaltyService {
         return user.getId();
     }
 
+    // ==================== IDP-T09 UUIDv7 PUBLIC API METHODS ====================
+
+    @Transactional(readOnly = true)
+    public com.MyBooking.loyalty.dto.LoyaltyAccountResponseDto getLoyaltyAccountByPublicIdAsDto(UUID accountPublicId) {
+        LoyaltyAccount account = loyaltyAccountRepository.findByPublicId(accountPublicId)
+                .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+        return convertToLoyaltyAccountResponseDto(account);
+    }
+
+    @Transactional(readOnly = true)
+    public com.MyBooking.loyalty.dto.LoyaltyAccountResponseDto getLoyaltyAccountByPublicIdAndUserIdAsDto(
+            UUID accountPublicId, Long userId) {
+        LoyaltyAccount account = loyaltyAccountRepository.findByPublicIdAndUserId(accountPublicId, userId)
+                .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+        return convertToLoyaltyAccountResponseDto(account);
+    }
+
+    @Transactional(readOnly = true)
+    public com.MyBooking.loyalty.dto.LoyaltyAccountResponseDto getLoyaltyAccountByUserPublicIdAsDto(UUID userPublicId) {
+        User user = userRepository.findByPublicId(userPublicId)
+                .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+        LoyaltyAccount account = loyaltyAccountRepository.findByUserId(user.getId())
+                .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+        return convertToLoyaltyAccountResponseDto(account);
+    }
+
+    @Transactional
+    public void deleteLoyaltyAccountByPublicId(UUID accountPublicId) {
+        LoyaltyAccount account = loyaltyAccountRepository.findByPublicId(accountPublicId)
+                .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+        deleteLoyaltyAccount(account.getId());
+    }
+
+    @Transactional(readOnly = true)
+    public Page<com.MyBooking.loyalty.dto.LoyaltyTransactionResponseDto> getTransactionsByUserPublicIdAsDto(
+            UUID userPublicId, Pageable pageable) {
+        User user = userRepository.findByPublicId(userPublicId)
+                .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+        return getTransactionsByUserIdAsDto(user.getId(), pageable);
+    }
+
+    @Transactional
+    public com.MyBooking.loyalty.dto.LoyaltyTransactionResponseDto earnPointsByPublicIdAsDto(
+            UUID userPublicId, BigDecimal amount, String reason, UUID reservationPublicId) {
+        User user = userRepository.findByPublicId(userPublicId)
+                .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+        Long reservationId = null;
+        if (reservationPublicId != null) {
+            reservationId = reservationRepository.findByPublicId(reservationPublicId)
+                    .orElseThrow(HotelSecurityEvaluator::resourceNotFound)
+                    .getId();
+        }
+        return earnPointsAsDto(user.getId(), amount, reason, reservationId);
+    }
+
+    @Transactional
+    public com.MyBooking.loyalty.dto.LoyaltyTransactionResponseDto redeemPointsByUserPublicIdAsDto(
+            UUID userPublicId, Integer points, String reason) {
+        if (userPublicId == null) {
+            throw new BusinessRuleException("User public ID is required");
+        }
+        User user = userRepository.findByPublicId(userPublicId)
+                .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+        return redeemPointsAsDto(user.getId(), points, reason);
+    }
+
     // Conversion methods
     private com.MyBooking.loyalty.dto.LoyaltyAccountResponseDto convertToLoyaltyAccountResponseDto(LoyaltyAccount account) {
         com.MyBooking.loyalty.dto.LoyaltyAccountResponseDto dto = new com.MyBooking.loyalty.dto.LoyaltyAccountResponseDto();
-        dto.setId(account.getId());
-        dto.setUserId(account.getUser().getId());
+        dto.setPublicId(account.getPublicId());
+        dto.setUserPublicId(account.getUser().getPublicId());
         dto.setUserName(account.getUser().getFirstName() + " " + account.getUser().getLastName());
         dto.setUserEmail(account.getUser().getEmail());
         dto.setBalance(account.getBalance());
@@ -742,14 +810,17 @@ public class LoyaltyService {
 
     private com.MyBooking.loyalty.dto.LoyaltyTransactionResponseDto convertToLoyaltyTransactionResponseDto(LoyaltyTransaction transaction) {
         com.MyBooking.loyalty.dto.LoyaltyTransactionResponseDto dto = new com.MyBooking.loyalty.dto.LoyaltyTransactionResponseDto();
-        dto.setId(transaction.getId());
-        dto.setAccountId(transaction.getAccount().getId());
-        dto.setUserId(transaction.getAccount().getUser().getId());
+        dto.setPublicId(transaction.getPublicId());
+        dto.setAccountPublicId(transaction.getAccount().getPublicId());
+        dto.setUserPublicId(transaction.getAccount().getUser().getPublicId());
         dto.setUserName(transaction.getAccount().getUser().getFirstName() + " " + transaction.getAccount().getUser().getLastName());
         dto.setUserEmail(transaction.getAccount().getUser().getEmail());
         dto.setType(transaction.getType());
         dto.setPoints(transaction.getPoints());
-        dto.setReservationId(transaction.getReservation() != null ? transaction.getReservation().getId() : null);
+        dto.setReservationPublicId(transaction.getReservation() != null ? transaction.getReservation().getPublicId() : null);
+        dto.setReservationNumber(transaction.getReservation() != null && transaction.getReservation().getPublicId() != null
+                ? transaction.getReservation().getPublicId().toString()
+                : null);
         dto.setCreatedAt(transaction.getCreatedAt());
         return dto;
     }

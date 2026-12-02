@@ -27,7 +27,7 @@ export function sanitizeRequestId(candidate: string | null | undefined): string 
  */
 export function buildUpstreamRequestHeaders(params: {
   incomingHeaders: Headers;
-  accessToken: string;
+  accessToken?: string;
 }): { headers: Headers; requestId: string } {
   const headers = new Headers();
   const requestId = sanitizeRequestId(params.incomingHeaders.get("x-request-id"));
@@ -49,7 +49,9 @@ export function buildUpstreamRequestHeaders(params: {
     headers.set("accept-language", acceptLanguage);
   }
 
-  headers.set("authorization", `Bearer ${params.accessToken}`);
+  if (params.accessToken) {
+    headers.set("authorization", `Bearer ${params.accessToken}`);
+  }
   headers.set("x-request-id", requestId);
 
   return { headers, requestId };

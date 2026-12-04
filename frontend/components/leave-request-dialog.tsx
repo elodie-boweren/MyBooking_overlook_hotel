@@ -10,7 +10,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { CalendarDays, Send } from "lucide-react"
-import { useEmployeeAuth } from "./employee-auth-context"
+import { useAuth } from "@/components/auth-provider"
 
 interface LeaveRequest {
   id: string
@@ -34,7 +34,7 @@ interface LeaveRequestDialogProps {
 }
 
 export default function LeaveRequestDialog({ open, onOpenChange, onSubmit }: LeaveRequestDialogProps) {
-  const { employee } = useEmployeeAuth()
+  const { user: employee } = useAuth()
   const [leaveType, setLeaveType] = useState<string>("")
   const [startDate, setStartDate] = useState("")
   const [endDate, setEndDate] = useState("")

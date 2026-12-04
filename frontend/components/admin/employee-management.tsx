@@ -23,8 +23,6 @@ import {
 import { COMPONENT_TEMPLATES } from '@/lib/style-constants'
 import { apiClient, API_ENDPOINTS, Employee, CreateEmployeeRequest, UpdateEmployeeRequest } from '@/lib/api'
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8080/api"
-
 export function EmployeeManagement() {
   const [employees, setEmployees] = useState<Employee[]>([])
   const [loading, setLoading] = useState(true)
@@ -51,85 +49,13 @@ export function EmployeeManagement() {
   const fetchEmployees = async () => {
     try {
       setLoading(true)
-      console.log('Fetching employees from:', API_ENDPOINTS.ADMIN_EMPLOYEES.ALL)
-      
-      // Use direct fetch to get better error handling
-      const token = localStorage.getItem('token')
-      if (!token) {
-        throw new Error('No authentication token found')
-      }
-      
-      const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.ADMIN_EMPLOYEES.ALL}`, {
-        method: 'GET',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
-      })
-      
-      console.log('Response status:', response.status)
-      console.log('Response headers:', response.headers)
-      
-      if (!response.ok) {
-        const errorText = await response.text()
-        console.error('HTTP Error:', response.status, errorText)
-        throw new Error(`HTTP ${response.status}: ${errorText}`)
-      }
-      
-      const data = await response.json()
-      console.log('Employee API response:', data)
-      
-      // Handle paginated response from Spring Boot
+      const data = await apiClient.get<any>(API_ENDPOINTS.ADMIN_EMPLOYEES.ALL)
       const employeesData = data.content || data
       const employeesArray = Array.isArray(employeesData) ? employeesData : []
-      console.log('Processed employees:', employeesArray)
-      
-      if (employeesArray.length === 0) {
-        console.warn('No employees found in response')
-      }
-      
       setEmployees(employeesArray)
     } catch (error) {
       console.error('Failed to fetch employees:', error)
-      console.error('Error details:', error)
-      
-      // Show error message to user
-      alert(`Failed to fetch employees from backend: ${error instanceof Error ? error.message : 'Unknown error'}`)
-      
-      // Fallback to mock data for development
-      const mockEmployees: Employee[] = [
-        {
-          userId: 1,
-          email: 'john.doe@hotel.com',
-          firstName: 'John',
-          lastName: 'Doe',
-          status: 'ACTIVE',
-          jobTitle: 'Receptionist',
-          createdAt: '2024-01-01T00:00:00Z',
-          updatedAt: '2024-01-01T00:00:00Z'
-        },
-        {
-          userId: 2,
-          email: 'jane.smith@hotel.com',
-          firstName: 'Jane',
-          lastName: 'Smith',
-          status: 'ACTIVE',
-          jobTitle: 'Housekeeping Manager',
-          createdAt: '2024-01-02T00:00:00Z',
-          updatedAt: '2024-01-02T00:00:00Z'
-        },
-        {
-          userId: 3,
-          email: 'mike.wilson@hotel.com',
-          firstName: 'Mike',
-          lastName: 'Wilson',
-          status: 'INACTIVE',
-          jobTitle: 'Maintenance',
-          createdAt: '2024-01-03T00:00:00Z',
-          updatedAt: '2024-01-03T00:00:00Z'
-        }
-      ]
-      setEmployees(mockEmployees)
+      setEmployees([])
     } finally {
       setLoading(false)
     }
@@ -164,7 +90,7 @@ export function EmployeeManagement() {
     try {
       setCreating(true)
       const createData: CreateEmployeeRequest = {
-        userId: parseInt(formData.userId),
+        userPublicId: formData.userId.trim(),
         jobTitle: formData.jobTitle
       }
       await apiClient.post(API_ENDPOINTS.ADMIN_EMPLOYEES.CREATE, createData)
@@ -200,7 +126,7 @@ export function EmployeeManagement() {
         jobTitle: editFormData.jobTitle,
         status: editFormData.status
       }
-      await apiClient.put(API_ENDPOINTS.ADMIN_EMPLOYEES.UPDATE(selectedEmployee.userId.toString()), updateData)
+      await apiClient.put(API_ENDPOINTS.ADMIN_EMPLOYEES.UPDATE(selectedEmployee.employeePublicId), updateData)
       setEditFormData({ jobTitle: '', status: 'ACTIVE' })
       setShowEditForm(false)
       setSelectedEmployee(null)
@@ -215,8 +141,8 @@ export function EmployeeManagement() {
     }
   }
 
-  const handleDeleteEmployee = async (employeeId: number) => {
-    const employee = employees.find(e => e.userId === employeeId)
+  const handleDeleteEmployee = async (employeePublicId: string) => {
+    const employee = employees.find(e => e.employeePublicId === employeePublicId)
     if (!employee) return
 
     const confirmMessage = `Are you sure you want to delete ${employee.firstName} ${employee.lastName}?\n\nThis will permanently remove the employee from the system.`
@@ -225,19 +151,7 @@ export function EmployeeManagement() {
     }
 
     try {
-      const response = await fetch(`${API_BASE_URL}/admin/employees/${employeeId}`, {
-        method: 'DELETE',
-        headers: {
-          'Authorization': `Bearer ${localStorage.getItem('token')}`,
-          'Content-Type': 'application/json',
-        },
-      })
-
-      if (!response.ok) {
-        const errorText = await response.text()
-        throw new Error(`HTTP ${response.status}: ${errorText}`)
-      }
-      
+      await apiClient.delete(API_ENDPOINTS.ADMIN_EMPLOYEES.DELETE(employeePublicId))
       alert(`Employee ${employee.firstName} ${employee.lastName} has been deleted successfully!`)
       fetchEmployees()
     } catch (error: any) {
@@ -397,7 +311,7 @@ export function EmployeeManagement() {
                   variant="outline"
                   size="sm" 
                   className="flex-1"
-                  onClick={() => handleDeleteEmployee(employee.userId)}
+                  onClick={() => handleDeleteEmployee(employee.employeePublicId)}
                 >
                   <Trash2 className="h-4 w-4 mr-2" />
                   Delete

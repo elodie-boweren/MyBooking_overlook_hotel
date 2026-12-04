@@ -89,17 +89,13 @@ export function EnhancedRoomBookingModal({
     try {
       // Create reservation with loyalty points
       const reservationData = {
-        roomId: room.id,
+        roomPublicId: room.publicId,
         checkIn: formData.checkIn,
         checkOut: formData.checkOut,
         numberOfGuests: formData.numberOfGuests,
         pointsUsed: pointsToUse,
         currency: room.currency
       }
-
-      console.log('🔍 DEBUG: Creating reservation with data:', reservationData)
-      console.log('🔍 DEBUG: Current user from localStorage:', localStorage.getItem('user'))
-      console.log('🔍 DEBUG: Current token from localStorage:', localStorage.getItem('token'))
 
       const createdReservation = await reservationApi.createReservation(reservationData)
       

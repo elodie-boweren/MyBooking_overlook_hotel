@@ -106,25 +106,8 @@ export default function ProfilePage() {
   }
 
   const handlePasswordChange = async () => {
-    if (passwordData.newPassword !== passwordData.confirmPassword) {
-      toast.error("New passwords don't match")
-      return
-    }
-
-    setSaving(true)
-    try {
-      await authApi.changePassword({
-        currentPassword: passwordData.currentPassword,
-        newPassword: passwordData.newPassword
-      })
-      toast.success("Password changed successfully!")
-      setPasswordData({ currentPassword: "", newPassword: "", confirmPassword: "" })
-    } catch (error) {
-      console.error("Failed to change password:", error)
-      toast.error("Failed to change password. Please try again.")
-    } finally {
-      setSaving(false)
-    }
+    toast.info("Password management is handled securely through your Keycloak Identity account.")
+    setPasswordData({ currentPassword: "", newPassword: "", confirmPassword: "" })
   }
 
   const handlePreferencesUpdate = async () => {

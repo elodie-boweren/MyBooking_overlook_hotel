@@ -1,6 +1,8 @@
-// API configuration and utility functions for Spring Boot backend integration
+// API configuration and utility functions for Next.js BFF (/api/bff) integration
+import { getCsrfToken, setCsrfToken } from "@/lib/csrf-memory"
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8080/api"
+export const API_BASE_URL = "/api/bff"
+const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"])
 
 // Enhanced API response types matching Spring Boot structure
 export interface ApiResponse<T> {
@@ -64,39 +66,34 @@ class ApiClient {
     this.baseURL = baseURL
   }
 
-  private async request<T>(endpoint: string, options: RequestInit = {}, retryCount = 0): Promise<T> {
+  private async request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
     const url = `${this.baseURL}${endpoint}`
-
-    // Get token from localStorage
-    const token = typeof window !== "undefined" ? localStorage.getItem("token") : null
+    const method = (options.method ?? "GET").toUpperCase()
+    const csrfToken = MUTATING_METHODS.has(method) ? getCsrfToken() : null
 
     const config: RequestInit = {
+      ...options,
+      method,
+      credentials: "include",
+      cache: "no-store",
       headers: {
         "Content-Type": "application/json",
-        ...(token && { Authorization: `Bearer ${token}` }),
+        ...(csrfToken ? { "X-CSRF-Token": csrfToken } : {}),
         ...options.headers,
       },
-      ...options,
     }
 
     try {
       const response = await fetch(url, config)
 
       if (!response.ok) {
-        // Handle 401/403 errors with better user experience
-        if (response.status === 401) {
-          console.log("Authentication error, clearing session...")
-          
-          // Clear stored auth data only on 401 (unauthorized)
-          if (typeof window !== "undefined") {
-            localStorage.removeItem("token")
-            localStorage.removeItem("user")
-          }
-        }
-        
         const errorData = await response.json().catch(() => ({}))
+        if (response.status === 401) {
+          setCsrfToken(null)
+        }
+
         throw new ApiError(
-          errorData.message || `HTTP error! status: ${response.status}`,
+          errorData.message || errorData.code || `HTTP error! status: ${response.status}`,
           response.status,
           errorData,
           errorData.timestamp,
@@ -104,7 +101,15 @@ class ApiClient {
         )
       }
 
-      return await response.json()
+      if (response.status === 204) {
+        return undefined as T
+      }
+
+      const text = await response.text()
+      if (!text) {
+        return undefined as T
+      }
+      return JSON.parse(text) as T
     } catch (error) {
       if (error instanceof ApiError) {
         throw error
@@ -148,12 +153,10 @@ export const apiClient = new ApiClient(API_BASE_URL)
 
 // API endpoints configuration matching Spring Boot backend
 export const API_ENDPOINTS = {
-  // Authentication
+  // Authentication (BFF-backed; login/register/logout are handled via /api/auth/*)
   AUTH: {
-    LOGIN: "/auth/login",
-    REGISTER: "/auth/register",
+    ME: "/auth/me",
     PROFILE: "/auth/profile",
-    CHANGE_PASSWORD: "/auth/change-password",
     NOTIFICATION_PREFERENCES: "/auth/notification-preferences",
   },
 
@@ -347,11 +350,14 @@ export const API_ENDPOINTS = {
   },
 } as const
 
-// ==================== CORRECTED TYPE DEFINITIONS ====================
+// ==================== UUIDv7 TYPE DEFINITIONS ====================
 
-// User interface - CORRECTED with phone, address, birthDate
+export type EntityId = string
+
+// User interface (UUIDv7 publicId)
 export interface User {
-  id: number
+  publicId: string
+  id?: string
   firstName: string
   lastName: string
   email: string
@@ -363,19 +369,21 @@ export interface User {
   country?: string
   postalCode?: string
   role: "CLIENT" | "EMPLOYEE" | "ADMIN"
+  department?: string
   createdAt: string
   updatedAt: string
 }
 
-// Room interface - CORRECTED with proper status enum
+// Room interface (UUIDv7 publicId)
 export interface Room {
-  id: number
-  number: string // Changed from roomNumber to number
+  publicId: string
+  id?: string
+  number: string
   roomType: "SINGLE" | "DOUBLE" | "DELUXE" | "FAMILY"
   capacity: number
   price: number
   currency: string
-  status: "AVAILABLE" | "OCCUPIED" | "OUT_OF_SERVICE" // CORRECTED: OUT_OF_SERVICE instead of MAINTENANCE
+  status: "AVAILABLE" | "OCCUPIED" | "OUT_OF_SERVICE"
   description?: string
   equipment?: string
   createdAt: string
@@ -384,10 +392,12 @@ export interface Room {
 
 // Room Photo interface
 export interface RoomPhoto {
-  id: number
+  publicId: string
+  id?: string
   photoUrl: string
   caption?: string
-  roomId: number
+  roomPublicId: string
+  roomId?: string
   displayOrder: number
   isPrimary: boolean
   isActive: boolean
@@ -415,21 +425,24 @@ export interface AddRoomPhotoRequest {
   isPrimary?: boolean
 }
 
-// Reservation interfaces
+// Reservation interfaces (UUIDv7)
 export interface Reservation {
-  id: number
-  checkIn: string // LocalDate from backend
-  checkOut: string // LocalDate from backend
+  publicId: string
+  id?: string
+  checkIn: string
+  checkOut: string
   checkInDate?: string
   checkOutDate?: string
   numberOfGuests: number
   totalPrice: number
   currency: string
   status: "CONFIRMED" | "CANCELLED"
-  clientId: number
+  clientPublicId: string
+  clientId?: string
   clientName: string
   clientEmail: string
-  roomId: number
+  roomPublicId: string
+  roomId?: string
   roomNumber: string
   roomType: "SINGLE" | "DOUBLE" | "DELUXE" | "FAMILY"
   pointsUsed?: number
@@ -440,11 +453,13 @@ export interface Reservation {
 
 // Create Reservation Request interface
 export interface CreateReservationRequest {
-  roomId: number
+  roomPublicId?: string
+  roomId?: string
   checkIn: string
   checkOut: string
   numberOfGuests: number
   pointsUsed?: number
+  currency?: string
 }
 
 // Update Reservation Request interface
@@ -455,21 +470,23 @@ export interface UpdateReservationRequest {
   status?: "CONFIRMED" | "CANCELLED"
 }
 
-// Event interfaces
+// Event interfaces (UUIDv7)
 export interface Event {
-  id: number
+  publicId: string
+  id?: string
   name?: string
   title?: string
   description?: string
   eventType: "SPA" | "CONFERENCE" | "YOGA_CLASS" | "FITNESS" | "WEDDING" | "WORKSHOP" | "MEETING" | "TRAINING" | "SOCIAL"
-  startAt?: string // LocalDateTime from backend
-  endAt?: string // LocalDateTime from backend
+  startAt?: string
+  endAt?: string
   capacity?: number
   maxCapacity?: number
   price: number
   currency: string
   isActive?: boolean
-  installationId?: number
+  installationPublicId?: string
+  installationId?: string
   installationName?: string
   installationType?: string
   createdAt: string
@@ -486,14 +503,16 @@ export interface CreateEventRequest {
   capacity: number
   price: number
   currency: string
-  installationId: number
+  installationPublicId?: string
+  installationId?: string
 }
 
 // Event Search Criteria interface
 export interface EventSearchCriteria {
   name?: string
   eventType?: "SPA" | "CONFERENCE" | "YOGA_CLASS" | "FITNESS" | "WEDDING"
-  installationId?: number
+  installationPublicId?: string
+  installationId?: string
   minPrice?: number
   maxPrice?: number
   minCapacity?: number
@@ -511,12 +530,14 @@ export interface UpdateEventRequest {
   capacity?: number
   price?: number
   currency?: string
-  installationId?: number
+  installationPublicId?: string
+  installationId?: string
 }
 
-// Installation interfaces
+// Installation interfaces (UUIDv7)
 export interface Installation {
-  id: number
+  publicId: string
+  id?: string
   name: string
   description?: string
   installationType: "SPA_ROOM" | "CONFERENCE_ROOM" | "GYM" | "POOL" | "TENNIS_COURT" | "WEDDING_ROOM"
@@ -528,36 +549,44 @@ export interface Installation {
   updatedAt: string
 }
 
-// Employee interfaces
+// Employee interfaces (distinct employeePublicId & userPublicId)
 export interface Employee {
-  userId: number
+  employeePublicId: string
+  userPublicId: string
+  userId?: string
   email: string
   firstName: string
   lastName: string
   status: "ACTIVE" | "INACTIVE"
   jobTitle: string
+  department?: string
   createdAt: string
   updatedAt: string
 }
 
 // Create Employee Request interface
 export interface CreateEmployeeRequest {
-  userId: number
+  userPublicId: string
   jobTitle: string
+  department?: string
 }
 
 // Update Employee Request interface
 export interface UpdateEmployeeRequest {
   jobTitle?: string
   status?: "ACTIVE" | "INACTIVE"
+  department?: string
 }
 
-// Event Booking interface - matches backend exactly
+// Event Booking interface (UUIDv7)
 export interface EventBooking {
-  id: number
-  eventId: number
+  publicId: string
+  id?: string
+  eventPublicId: string
+  eventId?: string
   eventTitle: string
-  clientId: number
+  clientPublicId: string
+  clientId?: string
   clientName: string
   clientEmail: string
   bookingDate: string
@@ -569,30 +598,36 @@ export interface EventBooking {
   updatedAt: string
 }
 
-// Feedback interface - CORRECTED with proper structure
+// Feedback interface (UUIDv7)
 export interface Feedback {
-  id: number
-  reservationId: number
+  publicId: string
+  id?: string
+  reservationPublicId: string
+  reservationId?: string
   reservationNumber: string
   reservation?: { roomNumber?: string }
-  userId: number
+  userPublicId?: string
+  userId?: string
   userName: string
-  userEmail: string
-  rating: number // 1-5
+  userEmail?: string
+  rating: number
   comment?: string
   createdAt: string
   updatedAt: string
-  replies?: FeedbackReply[] // Added feedback replies
+  replies?: FeedbackReply[]
   replyCount?: number
 }
 
 export type FeedbackResponse = Feedback
 
-// Feedback Reply interface - NEW, matches backend exactly
+// Feedback Reply interface (UUIDv7)
 export interface FeedbackReply {
-  id: number
-  feedbackId: number
-  adminUserId: number
+  publicId: string
+  id?: string
+  feedbackPublicId: string
+  feedbackId?: string
+  adminUserPublicId: string
+  adminUserId?: string
   adminUserName: string
   adminUserEmail: string
   message: string
@@ -600,10 +635,12 @@ export interface FeedbackReply {
   updatedAt: string
 }
 
-// Loyalty Account interface - matches backend exactly
+// Loyalty Account interface (UUIDv7)
 export interface LoyaltyAccount {
-  id: number
-  userId: number
+  publicId: string
+  id?: string
+  userPublicId: string
+  userId?: string
   userName: string
   userEmail: string
   balance: number
@@ -611,50 +648,58 @@ export interface LoyaltyAccount {
   updatedAt: string
 }
 
-// Loyalty Transaction interface - matches backend exactly
+// Loyalty Transaction interface (UUIDv7)
 export interface LoyaltyTransaction {
-  id: number
-  accountId: number
-  userId: number
+  publicId: string
+  id?: string
+  accountPublicId: string
+  accountId?: string
+  userPublicId: string
+  userId?: string
   userName: string
   userEmail: string
   type: "EARN" | "REDEEM"
   points: number
-  reservationId?: number
+  reservationPublicId?: string
+  reservationId?: string
   reservationNumber?: string
   createdAt: string
 }
 
-
-// Task interface - matches backend exactly
+// Task interface (UUIDv7)
 export interface Task {
-  id: number
+  publicId: string
+  id?: string
   title: string
   description: string
   priority: "LOW" | "MEDIUM" | "HIGH"
-  status: "TODO" | "IN_PROGRESS" | "DONE" // CORRECTED: matches TaskStatus enum
-  assignedTo: number
+  status: "TODO" | "IN_PROGRESS" | "DONE"
+  employeePublicId: string
+  assignedTo?: string
   assignedToName: string
   dueDate: string
   createdAt: string
   updatedAt: string
 }
 
-// Shift interface - CORRECTED: No status field, matches backend exactly
+// Shift interface (UUIDv7)
 export interface Shift {
-  id: number
-  employeeId: number
+  publicId: string
+  id?: string
+  employeePublicId: string
+  employeeId?: string
   employeeName: string
   employeeEmail: string
-  startAt: string // LocalDateTime from backend
-  endAt: string // LocalDateTime from backend
-  // NO STATUS FIELD - matches backend Shift entity
+  startAt: string
+  endAt: string
 }
 
-// Leave Request interface - matches backend exactly
+// Leave Request interface (UUIDv7)
 export interface LeaveRequest {
-  id: number
-  employeeId: number
+  publicId: string
+  id?: string
+  employeePublicId: string
+  employeeId?: string
   employeeName: string
   employee?: { firstName?: string; lastName?: string; email?: string }
   startDate: string
@@ -667,9 +712,10 @@ export interface LeaveRequest {
   updatedAt: string
 }
 
-// Training interface - matches backend exactly
+// Training interface (UUIDv7)
 export interface Training {
-  id: number
+  publicId: string
+  id?: string
   title: string
   description: string
   duration: number
@@ -681,13 +727,15 @@ export interface Training {
   updatedAt: string
 }
 
-// Employee Training interface - matches backend exactly
+// Employee Training interface (Tier B composite (employeePublicId, trainingPublicId))
 export interface EmployeeTraining {
-  id: number
-  employeeId: number
+  id?: string
+  employeePublicId: string
+  employeeId?: string
   employeeName: string
   employeeEmail?: string
-  trainingId: number
+  trainingPublicId: string
+  trainingId?: string
   trainingTitle: string
   status: "ASSIGNED" | "IN_PROGRESS" | "COMPLETED"
   completionDate?: string
@@ -695,10 +743,12 @@ export interface EmployeeTraining {
   updatedAt: string
 }
 
-// Employee Task interface - matches backend TaskResponseDto exactly
+// Employee Task interface (UUIDv7)
 export interface EmployeeTask {
-  id: number
-  employeeId: number
+  publicId: string
+  id?: string
+  employeePublicId: string
+  employeeId?: string
   employeeName: string
   employeeEmail: string
   assignedToName?: string
@@ -713,20 +763,24 @@ export interface EmployeeTask {
   updatedAt: string
 }
 
-// Employee Shift interface - matches backend ShiftResponseDto exactly
+// Employee Shift interface (UUIDv7)
 export interface EmployeeShift {
-  id: number
-  employeeId: number
+  publicId: string
+  id?: string
+  employeePublicId: string
+  employeeId?: string
   employeeName: string
   employeeEmail: string
   startAt: string
   endAt: string
 }
 
-// Admin Shift Management interfaces
+// Admin Shift Management interfaces (UUIDv7)
 export interface AdminShift {
-  id: number
-  employeeId: number
+  publicId: string
+  id?: string
+  employeePublicId: string
+  employeeId?: string
   employeeName: string
   employeeEmail: string
   startAt: string
@@ -734,7 +788,8 @@ export interface AdminShift {
 }
 
 export interface CreateShiftRequest {
-  employeeId: number
+  employeePublicId: string
+  employeeId?: string
   startAt: string
   endAt: string
 }
@@ -744,10 +799,12 @@ export interface UpdateShiftRequest {
   endAt: string
 }
 
-// Employee Leave Request interface - matches backend exactly
+// Employee Leave Request interface (UUIDv7)
 export interface EmployeeLeaveRequest {
-  id: number
-  employeeId: number
+  publicId: string
+  id?: string
+  employeePublicId: string
+  employeeId?: string
   employeeName: string
   fromDate: string
   toDate: string
@@ -757,13 +814,15 @@ export interface EmployeeLeaveRequest {
   updatedAt: string
 }
 
-// Employee Training Assignment interface - matches backend exactly
+// Employee Training Assignment interface (UUIDv7)
 export interface EmployeeTrainingAssignment {
-  id: number
-  employeeId: number
+  id?: string
+  employeePublicId: string
+  employeeId?: string
   employeeName: string
   employeeEmail: string
-  trainingId: number
+  trainingPublicId: string
+  trainingId?: string
   trainingTitle: string
   trainingDescription?: string
   trainingStartDate: string
@@ -777,21 +836,25 @@ export interface EmployeeTrainingAssignment {
   updatedAt: string
 }
 
-// Announcement interface - matches backend exactly
+// Announcement interface (UUIDv7)
 export interface Announcement {
-  id: number
+  publicId: string
+  id?: string
   title: string
   content: string
   priority: "LOW" | "MEDIUM" | "HIGH"
+  targetDepartment?: string
   isActive: boolean
   createdAt: string
   updatedAt: string
 }
 
-// Admin Task Management interfaces
+// Admin Task Management interfaces (UUIDv7)
 export interface AdminTask {
-  id: number
-  employeeId: number
+  publicId: string
+  id?: string
+  employeePublicId: string
+  employeeId?: string
   employeeName: string
   employeeEmail: string
   title: string
@@ -805,7 +868,8 @@ export interface AdminTask {
 }
 
 export interface CreateTaskRequest {
-  employeeId: number
+  employeePublicId: string
+  employeeId?: string
   title: string
   description: string
   priority?: "LOW" | "MEDIUM" | "HIGH"
@@ -817,59 +881,18 @@ export interface UpdateTaskRequest {
   photoUrl?: string
 }
 
-// ==================== AUTHENTICATION TYPES ====================
-
-export interface LoginRequest {
-  email: string
-  password: string
-}
-
-export interface RegisterRequest {
-  firstName: string
-  lastName: string
-  email: string
-  password: string
-  phone: string
-  address: string
-  birthDate: string
-  role?: "CLIENT" | "EMPLOYEE"
-}
-
-// LoginResponse - CORRECTED to match backend exactly
-export interface LoginResponse {
-  token: string
-  tokenType: string
-  userId: number
-  email: string
-  firstName: string
-  lastName: string
-  role: string
-  expiresAt: string
-  client: boolean
-  employee: boolean
-  admin: boolean
-  roleDisplayName: string
-  tokenValid: boolean
-  fullName: string
-}
-
 // ==================== REQUEST/RESPONSE DTOS ====================
 
-export interface CreateReservationRequest {
-  roomId: number
-  checkIn: string
-  checkOut: string
-  numberOfGuests: number
-}
-
 export interface CreateEventBookingRequest {
-  eventId: number
+  eventPublicId: string
+  eventId?: string
   bookingDate: string
   numberOfAttendees: number
 }
 
 export interface CreateFeedbackRequest {
-  reservationId: number
+  reservationPublicId: string
+  reservationId?: string
   rating: number
   comment?: string
 }
@@ -891,20 +914,17 @@ export interface CreateLeaveRequestRequest {
   reason: string
 }
 
-export interface UpdateTaskRequest {
-  status: "TODO" | "IN_PROGRESS" | "DONE"
-  note?: string
-}
-
 export interface UpdateTrainingStatusRequest {
   status: "ASSIGNED" | "IN_PROGRESS" | "COMPLETED"
   note?: string
 }
 
-// Employee Training Assignment Request
+// Employee Training Assignment Request (UUIDv7)
 export interface EmployeeTrainingCreateRequest {
-  employeeId: number
-  trainingId: number
+  employeePublicId: string
+  employeeId?: string
+  trainingPublicId: string
+  trainingId?: string
 }
 
 // Employee Dashboard Data interfaces
@@ -919,7 +939,8 @@ export interface EmployeeStats {
 }
 
 export interface TodayTask {
-  id: number
+  publicId: string
+  id?: string
   title: string
   description: string
   priority: "LOW" | "MEDIUM" | "HIGH"
@@ -941,15 +962,16 @@ export interface CalendarEvent {
   canReply?: boolean
   replies?: TaskReply[]
   date?: string
-  startDate?: string // For training date ranges
-  endDate?: string   // For training date ranges
+  startDate?: string
+  endDate?: string
 }
 
 export interface TaskReply {
-  id: number
+  publicId?: string
+  id: string
   message: string
   content?: string
-  attachments?: Array<{ id?: number | string; name?: string; url?: string }>
+  attachments?: Array<{ id?: string; name?: string; url?: string }>
   createdAt: string
   employeeName: string
 }
@@ -1020,24 +1042,14 @@ export interface SystemPerformance {
 // ==================== AUTHENTICATION API ====================
 
 export const authApi = {
-  // Login user
-  login: async (credentials: { email: string; password: string }): Promise<{ token: string; user: User }> => {
-    return apiClient.post<{ token: string; user: User }>(API_ENDPOINTS.AUTH.LOGIN, credentials)
-  },
-
-  // Register user
-  register: async (userData: { firstName: string; lastName: string; email: string; password: string }): Promise<User> => {
-    return apiClient.post<User>(API_ENDPOINTS.AUTH.REGISTER, userData)
+  // Get authenticated user profile via BFF
+  getMe: async (): Promise<User> => {
+    return apiClient.get<User>(API_ENDPOINTS.AUTH.ME)
   },
 
   // Get user profile
   getProfile: async (): Promise<User> => {
     return apiClient.get<User>(API_ENDPOINTS.AUTH.PROFILE)
-  },
-
-  // Change password
-  changePassword: async (passwordData: { currentPassword: string; newPassword: string }): Promise<void> => {
-    return apiClient.put<void>(API_ENDPOINTS.AUTH.CHANGE_PASSWORD, passwordData)
   },
 
   // Update user profile
@@ -1046,7 +1058,7 @@ export const authApi = {
   },
 
   // Update notification preferences
-  updateNotificationPreferences: async (preferences: any): Promise<void> => {
+  updateNotificationPreferences: async (preferences: Record<string, unknown>): Promise<void> => {
     return apiClient.put<void>(API_ENDPOINTS.AUTH.NOTIFICATION_PREFERENCES, preferences)
   },
 
@@ -1058,7 +1070,7 @@ export const authApi = {
   // Get users by role (Admin only)
   getUsersByRole: async (role: string): Promise<User[]> => {
     return apiClient.get<User[]>(`${API_ENDPOINTS.ADMIN_USERS.ALL}/role/${role}`)
-  }
+  },
 }
 
 // ==================== EMPLOYEE API SERVICE FUNCTIONS ====================
@@ -1077,8 +1089,8 @@ export const employeeApi = {
   },
 
   // Update task status
-  updateTask: async (taskId: number, request: UpdateTaskRequest): Promise<EmployeeTask> => {
-    return apiClient.put<EmployeeTask>(API_ENDPOINTS.EMPLOYEE.TASK_UPDATE(taskId.toString()), request)
+  updateTask: async (taskPublicId: string, request: UpdateTaskRequest): Promise<EmployeeTask> => {
+    return apiClient.put<EmployeeTask>(API_ENDPOINTS.EMPLOYEE.TASK_UPDATE(taskPublicId), request)
   },
 
   // Get employee shifts
@@ -1093,8 +1105,8 @@ export const employeeApi = {
   },
 
   // Update training status
-  updateTrainingStatus: async (trainingId: number, request: UpdateTrainingStatusRequest): Promise<EmployeeTrainingAssignment> => {
-    return apiClient.put<EmployeeTrainingAssignment>(API_ENDPOINTS.EMPLOYEE.TRAINING_UPDATE(trainingId.toString()), request)
+  updateTrainingStatus: async (trainingPublicId: string, request: UpdateTrainingStatusRequest): Promise<EmployeeTrainingAssignment> => {
+    return apiClient.put<EmployeeTrainingAssignment>(API_ENDPOINTS.EMPLOYEE.TRAINING_UPDATE(trainingPublicId), request)
   },
 
   // Get leave requests
@@ -1191,12 +1203,13 @@ export const employeeDashboardApi = {
       return response.content
         .filter(task => task.createdAt.startsWith(today))
         .map(task => ({
-          id: task.id,
+          publicId: task.publicId,
+          id: task.publicId,
           title: task.title,
           description: task.description,
-          priority: "MEDIUM", // Default priority since backend doesn't have it yet
+          priority: "MEDIUM",
           status: task.status,
-          dueDate: task.createdAt, // Use createdAt as dueDate for now
+          dueDate: task.createdAt,
           canReply: true
         }))
     } catch (error) {
@@ -1228,7 +1241,7 @@ export const employeeDashboardApi = {
           const taskDate = new Date(task.createdAt).toISOString().split('T')[0]
           
           events.push({
-            id: `task-${task.id}`,
+            id: `task-${task.publicId}`,
             title: task.title,
             type: "task",
             startTime: task.createdAt,
@@ -1259,7 +1272,7 @@ export const employeeDashboardApi = {
           const shiftDate = new Date(shift.startAt).toISOString().split('T')[0]
           
           events.push({
-            id: `shift-${shift.id}`,
+            id: `shift-${shift.publicId}`,
             title: "Work Shift",
             type: "shift",
             startTime,
@@ -1280,7 +1293,7 @@ export const employeeDashboardApi = {
             (training.assignedAt ? new Date(training.assignedAt).toISOString().split('T')[0] : new Date().toISOString().split('T')[0])
           
           events.push({
-            id: `training-${training.id}`,
+            id: `training-${training.trainingPublicId}`,
             title: training.trainingTitle,
             type: "training",
             startTime: "All Day",
@@ -1428,8 +1441,8 @@ export const feedbackApi = {
   },
 
   // Admin: Reply to feedback
-  replyToFeedback: async (feedbackId: number, reply: string): Promise<Feedback> => {
-    return apiClient.post<Feedback>(`/feedback-replies/feedback/${feedbackId}`, { message: reply })
+  replyToFeedback: async (feedbackPublicId: string, reply: string): Promise<Feedback> => {
+    return apiClient.post<Feedback>(`/feedback-replies/feedback/${feedbackPublicId}`, { message: reply })
   }
 }
 
@@ -1442,8 +1455,8 @@ export const eventApi = {
   },
 
   // Get event by ID
-  getEventById: async (eventId: number): Promise<Event> => {
-    return apiClient.get<Event>(API_ENDPOINTS.EVENTS.GET(eventId.toString()))
+  getEventById: async (eventPublicId: string): Promise<Event> => {
+    return apiClient.get<Event>(API_ENDPOINTS.EVENTS.GET(eventPublicId))
   },
 
   // Search events with criteria
@@ -1451,7 +1464,8 @@ export const eventApi = {
     const params = new URLSearchParams()
     if (criteria.name) params.append('name', criteria.name)
     if (criteria.eventType) params.append('eventType', criteria.eventType)
-    if (criteria.installationId) params.append('installationId', criteria.installationId.toString())
+    const instId = criteria.installationPublicId ?? criteria.installationId
+    if (instId) params.append('installationPublicId', instId)
     if (criteria.minPrice) params.append('minPrice', criteria.minPrice.toString())
     if (criteria.maxPrice) params.append('maxPrice', criteria.maxPrice.toString())
     if (criteria.minCapacity) params.append('minCapacity', criteria.minCapacity.toString())
@@ -1472,8 +1486,8 @@ export const eventApi = {
   },
 
   // Get events by installation
-  getEventsByInstallation: async (installationId: number, page: number = 0, size: number = 20): Promise<PaginatedResponse<Event>> => {
-    return apiClient.get<PaginatedResponse<Event>>(`${API_ENDPOINTS.EVENTS.LIST}/by-installation/${installationId}?page=${page}&size=${size}`)
+  getEventsByInstallation: async (installationPublicId: string, page: number = 0, size: number = 20): Promise<PaginatedResponse<Event>> => {
+    return apiClient.get<PaginatedResponse<Event>>(`${API_ENDPOINTS.EVENTS.LIST}/installation/${installationPublicId}?page=${page}&size=${size}`)
   },
 
   // Get user's event bookings
@@ -1491,8 +1505,8 @@ export const adminEmployeesApi = {
   },
 
   // Get employee by ID
-  getEmployeeById: async (employeeId: number): Promise<Employee> => {
-    return apiClient.get<Employee>(API_ENDPOINTS.ADMIN_EMPLOYEES.GET(employeeId.toString()))
+  getEmployeeById: async (employeePublicId: string): Promise<Employee> => {
+    return apiClient.get<Employee>(API_ENDPOINTS.ADMIN_EMPLOYEES.GET(employeePublicId))
   }
 }
 
@@ -1506,9 +1520,9 @@ export const adminTaskApi = {
   },
 
   // Get tasks for specific employee
-  getEmployeeTasks: async (employeeId: number, status?: "TODO" | "IN_PROGRESS" | "DONE"): Promise<PaginatedResponse<AdminTask>> => {
+  getEmployeeTasks: async (employeePublicId: string, status?: "TODO" | "IN_PROGRESS" | "DONE"): Promise<PaginatedResponse<AdminTask>> => {
     const params = status ? `?status=${status}` : ""
-    return apiClient.get<PaginatedResponse<AdminTask>>(`${API_ENDPOINTS.ADMIN_EMPLOYEES.EMPLOYEE_TASKS(employeeId.toString())}${params}`)
+    return apiClient.get<PaginatedResponse<AdminTask>>(`${API_ENDPOINTS.ADMIN_EMPLOYEES.EMPLOYEE_TASKS(employeePublicId)}${params}`)
   },
 
   // Create new task
@@ -1517,13 +1531,13 @@ export const adminTaskApi = {
   },
 
   // Update task
-  updateTask: async (taskId: number, request: UpdateTaskRequest): Promise<AdminTask> => {
-    return apiClient.put<AdminTask>(API_ENDPOINTS.ADMIN_EMPLOYEES.TASK_BY_ID(taskId.toString()), request)
+  updateTask: async (taskPublicId: string, request: UpdateTaskRequest): Promise<AdminTask> => {
+    return apiClient.put<AdminTask>(API_ENDPOINTS.ADMIN_EMPLOYEES.TASK_BY_ID(taskPublicId), request)
   },
 
   // Get task by ID
-  getTaskById: async (taskId: number): Promise<AdminTask> => {
-    return apiClient.get<AdminTask>(API_ENDPOINTS.ADMIN_EMPLOYEES.TASK_BY_ID(taskId.toString()))
+  getTaskById: async (taskPublicId: string): Promise<AdminTask> => {
+    return apiClient.get<AdminTask>(API_ENDPOINTS.ADMIN_EMPLOYEES.TASK_BY_ID(taskPublicId))
   }
 }
 
@@ -1536,8 +1550,8 @@ export const adminShiftApi = {
   },
 
   // Get shifts for specific employee
-  getEmployeeShifts: async (employeeId: number): Promise<PaginatedResponse<AdminShift>> => {
-    return apiClient.get<PaginatedResponse<AdminShift>>(`${API_ENDPOINTS.ADMIN_EMPLOYEES.ALL}/${employeeId}/shifts`)
+  getEmployeeShifts: async (employeePublicId: string): Promise<PaginatedResponse<AdminShift>> => {
+    return apiClient.get<PaginatedResponse<AdminShift>>(`${API_ENDPOINTS.ADMIN_EMPLOYEES.ALL}/${employeePublicId}/shifts`)
   },
 
   // Create new shift
@@ -1546,18 +1560,18 @@ export const adminShiftApi = {
   },
 
   // Update shift
-  updateShift: async (shiftId: number, request: UpdateShiftRequest): Promise<AdminShift> => {
-    return apiClient.put<AdminShift>(`${API_ENDPOINTS.ADMIN_EMPLOYEES.SHIFTS}/${shiftId}`, request)
+  updateShift: async (shiftPublicId: string, request: UpdateShiftRequest): Promise<AdminShift> => {
+    return apiClient.put<AdminShift>(`${API_ENDPOINTS.ADMIN_EMPLOYEES.SHIFTS}/${shiftPublicId}`, request)
   },
 
   // Delete shift
-  deleteShift: async (shiftId: number): Promise<void> => {
-    return apiClient.delete(`${API_ENDPOINTS.ADMIN_EMPLOYEES.SHIFTS}/${shiftId}`)
+  deleteShift: async (shiftPublicId: string): Promise<void> => {
+    return apiClient.delete(`${API_ENDPOINTS.ADMIN_EMPLOYEES.SHIFTS}/${shiftPublicId}`)
   },
 
   // Get shift by ID
-  getShiftById: async (shiftId: number): Promise<AdminShift> => {
-    return apiClient.get<AdminShift>(`${API_ENDPOINTS.ADMIN_EMPLOYEES.SHIFTS}/${shiftId}`)
+  getShiftById: async (shiftPublicId: string): Promise<AdminShift> => {
+    return apiClient.get<AdminShift>(`${API_ENDPOINTS.ADMIN_EMPLOYEES.SHIFTS}/${shiftPublicId}`)
   }
 }
 
@@ -1581,8 +1595,8 @@ export const adminTrainingApi = {
   },
   
   // Get training by ID
-  getTrainingById: async (trainingId: number): Promise<Training> => {
-    return apiClient.get<Training>(`${API_ENDPOINTS.ADMIN_EMPLOYEES.TRAININGS}/${trainingId}`)
+  getTrainingById: async (trainingPublicId: string): Promise<Training> => {
+    return apiClient.get<Training>(`${API_ENDPOINTS.ADMIN_EMPLOYEES.TRAININGS}/${trainingPublicId}`)
   },
   
   // Assign training to employee
@@ -1591,19 +1605,17 @@ export const adminTrainingApi = {
   },
   
   // Update training status
-  updateTrainingStatus: async (employeeId: number, trainingId: number, request: UpdateTrainingStatusRequest): Promise<EmployeeTraining> => {
-    return apiClient.put<EmployeeTraining>(`${API_ENDPOINTS.ADMIN_EMPLOYEES.TRAININGS}/${employeeId}/${trainingId}/status`, request)
+  updateTrainingStatus: async (employeePublicId: string, trainingPublicId: string, request: UpdateTrainingStatusRequest): Promise<EmployeeTraining> => {
+    return apiClient.put<EmployeeTraining>(`${API_ENDPOINTS.ADMIN_EMPLOYEES.TRAININGS}/${employeePublicId}/${trainingPublicId}/status`, request)
   },
   
   // Get employee trainings
-  getEmployeeTrainings: async (employeeId: number): Promise<PaginatedResponse<EmployeeTraining>> => {
-    return apiClient.get<PaginatedResponse<EmployeeTraining>>(`${API_ENDPOINTS.ADMIN_EMPLOYEES.ALL}/${employeeId}/trainings`)
+  getEmployeeTrainings: async (employeePublicId: string): Promise<PaginatedResponse<EmployeeTraining>> => {
+    return apiClient.get<PaginatedResponse<EmployeeTraining>>(`${API_ENDPOINTS.ADMIN_EMPLOYEES.ALL}/${employeePublicId}/trainings`)
   },
   
   // Get employee trainings by training ID (for statistics)
-  getEmployeeTrainingsByTrainingId: async (trainingId: number): Promise<PaginatedResponse<EmployeeTraining>> => {
-    // This endpoint doesn't exist in backend, we need to get all employee trainings and filter
-    // For now, let's return empty array and handle this differently
+  getEmployeeTrainingsByTrainingId: async (_trainingPublicId: string): Promise<PaginatedResponse<EmployeeTraining>> => {
     return { content: [], totalElements: 0, totalPages: 0, size: 0, number: 0 } as unknown as PaginatedResponse<EmployeeTraining>
   }
 }
@@ -1621,18 +1633,18 @@ export const adminLeaveApi = {
   },
   
   // Approve a leave request
-  approveLeaveRequest: async (requestId: number): Promise<LeaveRequest> => {
-    return apiClient.put<LeaveRequest>(`${API_ENDPOINTS.ADMIN_EMPLOYEES.ALL}/leave-requests/${requestId}/approve`)
+  approveLeaveRequest: async (requestPublicId: string): Promise<LeaveRequest> => {
+    return apiClient.put<LeaveRequest>(`${API_ENDPOINTS.ADMIN_EMPLOYEES.ALL}/leave-requests/${requestPublicId}/approve`)
   },
   
   // Reject a leave request
-  rejectLeaveRequest: async (requestId: number): Promise<LeaveRequest> => {
-    return apiClient.put<LeaveRequest>(`${API_ENDPOINTS.ADMIN_EMPLOYEES.ALL}/leave-requests/${requestId}/reject`)
+  rejectLeaveRequest: async (requestPublicId: string): Promise<LeaveRequest> => {
+    return apiClient.put<LeaveRequest>(`${API_ENDPOINTS.ADMIN_EMPLOYEES.ALL}/leave-requests/${requestPublicId}/reject`)
   },
   
   // Get leave requests for a specific employee
-  getEmployeeLeaveRequests: async (employeeId: number): Promise<PaginatedResponse<LeaveRequest>> => {
-    return apiClient.get<PaginatedResponse<LeaveRequest>>(`${API_ENDPOINTS.ADMIN_EMPLOYEES.ALL}/${employeeId}/leave-requests`)
+  getEmployeeLeaveRequests: async (employeePublicId: string): Promise<PaginatedResponse<LeaveRequest>> => {
+    return apiClient.get<PaginatedResponse<LeaveRequest>>(`${API_ENDPOINTS.ADMIN_EMPLOYEES.ALL}/${employeePublicId}/leave-requests`)
   }
 }
 
@@ -1644,8 +1656,8 @@ export const adminEventApi = {
   },
   
   // Get event by ID
-  getEventById: async (eventId: number): Promise<Event> => {
-    return apiClient.get<Event>(API_ENDPOINTS.ADMIN_EVENTS.GET(eventId.toString()))
+  getEventById: async (eventPublicId: string): Promise<Event> => {
+    return apiClient.get<Event>(API_ENDPOINTS.ADMIN_EVENTS.GET(eventPublicId))
   },
   
   // Create new event
@@ -1654,13 +1666,13 @@ export const adminEventApi = {
   },
   
   // Update event
-  updateEvent: async (eventId: number, eventData: UpdateEventRequest): Promise<Event> => {
-    return apiClient.put<Event>(API_ENDPOINTS.ADMIN_EVENTS.UPDATE(eventId.toString()), eventData)
+  updateEvent: async (eventPublicId: string, eventData: UpdateEventRequest): Promise<Event> => {
+    return apiClient.put<Event>(API_ENDPOINTS.ADMIN_EVENTS.UPDATE(eventPublicId), eventData)
   },
   
   // Delete event
-  deleteEvent: async (eventId: number): Promise<void> => {
-    return apiClient.delete<void>(API_ENDPOINTS.ADMIN_EVENTS.DELETE(eventId.toString()))
+  deleteEvent: async (eventPublicId: string): Promise<void> => {
+    return apiClient.delete<void>(API_ENDPOINTS.ADMIN_EVENTS.DELETE(eventPublicId))
   },
   
   // Get event statistics
@@ -1677,35 +1689,41 @@ export const installationApi = {
   },
   
   // Get installation by ID
-  getInstallationById: async (installationId: number): Promise<Installation> => {
-    return apiClient.get<Installation>(API_ENDPOINTS.INSTALLATIONS.GET(installationId.toString()))
+  getInstallationById: async (installationPublicId: string): Promise<Installation> => {
+    return apiClient.get<Installation>(API_ENDPOINTS.INSTALLATIONS.GET(installationPublicId))
   }
 }
 
 // ==================== EVENT BOOKING API ====================
 
-// Event Booking Interfaces
+// Event Booking Interfaces (UUIDv7)
 export interface EventBookingCreateRequest {
-  eventId: number
-  reservationId?: number | null
+  eventPublicId?: string
+  eventId?: string
+  reservationPublicId?: string | null
+  reservationId?: string | null
   numberOfParticipants?: number
   specialRequests?: string
 }
 
 export interface EventBookingResponse {
-  id: number
-  eventId: number
+  publicId: string
+  id?: string
+  eventPublicId: string
+  eventId?: string
   eventName: string
   eventType: string
   eventStartAt: string
   eventEndAt: string
   eventPrice: number
   eventCurrency: string
-  userId: number
+  userPublicId: string
+  userId?: string
   userFirstName: string
   userLastName: string
   userEmail: string
-  reservationId: number
+  reservationPublicId?: string
+  reservationId?: string
   status: 'PENDING' | 'CONFIRMED' | 'CANCELLED'
   createdAt: string
   updatedAt: string
@@ -1733,15 +1751,15 @@ export const eventBookingApi = {
   },
 
   // Get event booking by ID
-  getBookingById: async (bookingId: number): Promise<EventBookingResponse> => {
-    return apiClient.get<EventBookingResponse>(API_ENDPOINTS.EVENT_BOOKINGS.GET(bookingId.toString()))
+  getBookingById: async (bookingPublicId: string): Promise<EventBookingResponse> => {
+    return apiClient.get<EventBookingResponse>(API_ENDPOINTS.EVENT_BOOKINGS.GET(bookingPublicId))
   },
 
   // Cancel event booking
-  cancelBooking: async (bookingId: number, reason?: string): Promise<EventBookingResponse> => {
+  cancelBooking: async (bookingPublicId: string, reason?: string): Promise<EventBookingResponse> => {
     const url = reason 
-      ? `${API_ENDPOINTS.EVENT_BOOKINGS.CANCEL(bookingId.toString())}?reason=${encodeURIComponent(reason)}`
-      : API_ENDPOINTS.EVENT_BOOKINGS.CANCEL(bookingId.toString())
+      ? `${API_ENDPOINTS.EVENT_BOOKINGS.CANCEL(bookingPublicId)}?reason=${encodeURIComponent(reason)}`
+      : API_ENDPOINTS.EVENT_BOOKINGS.CANCEL(bookingPublicId)
     return apiClient.put<EventBookingResponse>(url, {})
   },
 
@@ -1766,19 +1784,11 @@ export const eventBookingApi = {
 
 // ==================== RESERVATION API ====================
 
-// Reservation Interfaces
-export interface CreateReservationRequest {
-  roomId: number
-  checkIn: string
-  checkOut: string
-  numberOfGuests: number
-  pointsUsed?: number
-  currency?: string
-}
-
 export interface ReservationResponse {
-  id: number
-  roomId: number
+  publicId: string
+  id?: string
+  roomPublicId: string
+  roomId?: string
   roomNumber: string
   roomType: string
   checkIn: string
@@ -1789,7 +1799,8 @@ export interface ReservationResponse {
   status: 'PENDING' | 'CONFIRMED' | 'CANCELLED'
   pointsUsed?: number
   pointsDiscount?: number
-  clientId: number
+  clientPublicId: string
+  clientId?: string
   createdAt: string
   updatedAt: string
 }
@@ -1807,15 +1818,15 @@ export const reservationApi = {
   },
 
   // Get reservation by ID
-  getReservationById: async (reservationId: number): Promise<ReservationResponse> => {
-    return apiClient.get<ReservationResponse>(API_ENDPOINTS.CLIENT_RESERVATIONS.GET(reservationId.toString()))
+  getReservationById: async (reservationPublicId: string): Promise<ReservationResponse> => {
+    return apiClient.get<ReservationResponse>(API_ENDPOINTS.CLIENT_RESERVATIONS.GET(reservationPublicId))
   },
 
   // Cancel reservation
-  cancelReservation: async (reservationId: number, reason?: string): Promise<ReservationResponse> => {
+  cancelReservation: async (reservationPublicId: string, reason?: string): Promise<ReservationResponse> => {
     const url = reason 
-      ? `${API_ENDPOINTS.CLIENT_RESERVATIONS.CANCEL(reservationId.toString())}?reason=${encodeURIComponent(reason)}`
-      : API_ENDPOINTS.CLIENT_RESERVATIONS.CANCEL(reservationId.toString())
+      ? `${API_ENDPOINTS.CLIENT_RESERVATIONS.CANCEL(reservationPublicId)}?reason=${encodeURIComponent(reason)}`
+      : API_ENDPOINTS.CLIENT_RESERVATIONS.CANCEL(reservationPublicId)
     return apiClient.put<ReservationResponse>(url, {})
   },
 

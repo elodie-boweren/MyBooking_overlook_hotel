@@ -22,8 +22,6 @@ import {
 import { COMPONENT_TEMPLATES } from '@/lib/style-constants'
 import { apiClient, API_ENDPOINTS, Reservation, UpdateReservationRequest } from '@/lib/api'
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8080/api"
-
 export function ReservationManagement() {
   const [reservations, setReservations] = useState<Reservation[]>([])
   const [loading, setLoading] = useState(true)
@@ -53,48 +51,7 @@ export function ReservationManagement() {
       setReservations(Array.isArray(reservationsData) ? reservationsData : [])
     } catch (error) {
       console.error('Failed to fetch reservations:', error)
-      // Fallback to mock data if API fails
-      const mockReservations: Reservation[] = [
-        {
-          id: 1,
-          checkIn: '2024-01-15',
-          checkOut: '2024-01-18',
-          numberOfGuests: 2,
-          totalPrice: 450.00,
-          currency: 'EUR',
-          status: 'CONFIRMED',
-          clientId: 1,
-          clientName: 'John Doe',
-          clientEmail: 'john@example.com',
-          roomId: 1,
-          roomNumber: '101',
-          roomType: 'SINGLE',
-          pointsUsed: 0,
-          pointsDiscount: 0,
-          createdAt: '2024-01-10T10:00:00Z',
-          updatedAt: '2024-01-10T10:00:00Z'
-        },
-        {
-          id: 2,
-          checkIn: '2024-01-20',
-          checkOut: '2024-01-22',
-          numberOfGuests: 1,
-          totalPrice: 300.00,
-          currency: 'EUR',
-          status: 'CANCELLED',
-          clientId: 2,
-          clientName: 'Jane Smith',
-          clientEmail: 'jane@example.com',
-          roomId: 2,
-          roomNumber: '102',
-          roomType: 'DOUBLE',
-          pointsUsed: 50,
-          pointsDiscount: 25.00,
-          createdAt: '2024-01-12T14:30:00Z',
-          updatedAt: '2024-01-12T14:30:00Z'
-        }
-      ]
-      setReservations(mockReservations)
+      setReservations([])
     } finally {
       setLoading(false)
     }
@@ -122,8 +79,8 @@ export function ReservationManagement() {
     }
   }
 
-  const handleEditReservation = (reservationId: number) => {
-    const reservation = reservations.find(r => r.id === reservationId)
+  const handleEditReservation = (reservationPublicId: string) => {
+    const reservation = reservations.find(r => r.publicId === reservationPublicId)
     if (reservation) {
       setEditFormData({
         checkIn: reservation.checkIn,
@@ -135,33 +92,20 @@ export function ReservationManagement() {
     }
   }
 
-  const handleDeleteReservation = async (reservationId: number) => {
-    const reservation = reservations.find(r => r.id === reservationId)
+  const handleDeleteReservation = async (reservationPublicId: string) => {
+    const reservation = reservations.find(r => r.publicId === reservationPublicId)
     if (!reservation) return
 
-    const confirmMessage = `Are you sure you want to cancel reservation #${reservation.id}?\n\nThis will cancel the reservation and mark it as CANCELLED.`
+    const confirmMessage = `Are you sure you want to cancel reservation #${reservation.publicId}?\n\nThis will cancel the reservation and mark it as CANCELLED.`
     
     if (!confirm(confirmMessage)) {
       return
     }
 
     try {
-      // Make DELETE request with proper error handling
-      const response = await fetch(`${API_BASE_URL}/admin/reservations/${reservationId}`, {
-        method: 'DELETE',
-        headers: {
-          'Authorization': `Bearer ${localStorage.getItem('token')}`,
-          'Content-Type': 'application/json',
-        },
-      })
-
-      if (!response.ok) {
-        const errorText = await response.text()
-        throw new Error(`HTTP ${response.status}: ${errorText}`)
-      }
-      
-      alert(`Reservation #${reservation.id} has been cancelled successfully!`)
-      fetchReservations() // Refresh the reservation list
+      await apiClient.delete(API_ENDPOINTS.ADMIN_RESERVATIONS.DELETE(reservationPublicId))
+      alert(`Reservation #${reservation.publicId} has been cancelled successfully!`)
+      fetchReservations()
     } catch (error: any) {
       console.error('Failed to cancel reservation:', error)
       const errorMessage = error?.message || 'Network error occurred'
@@ -192,7 +136,7 @@ export function ReservationManagement() {
       }
 
       // Update the reservation with only the fields the backend expects
-      await apiClient.put(API_ENDPOINTS.ADMIN_RESERVATIONS.UPDATE(selectedReservation.id.toString()), editFormData)
+      await apiClient.put(API_ENDPOINTS.ADMIN_RESERVATIONS.UPDATE(selectedReservation.publicId), editFormData)
 
       // Reset form and close modal
       setEditFormData({
@@ -359,7 +303,7 @@ export function ReservationManagement() {
                   variant="outline" 
                   size="sm" 
                   className="flex-1"
-                  onClick={() => handleEditReservation(reservation.id)}
+                  onClick={() => handleEditReservation(reservation.publicId)}
                 >
                   <Edit className="h-4 w-4 mr-2" />
                   Edit
@@ -368,7 +312,7 @@ export function ReservationManagement() {
                   variant="outline"
                   size="sm" 
                   className="flex-1"
-                  onClick={() => handleDeleteReservation(reservation.id)}
+                  onClick={() => handleDeleteReservation(reservation.publicId)}
                 >
                   <XCircle className="h-4 w-4 mr-2" />
                   Cancel

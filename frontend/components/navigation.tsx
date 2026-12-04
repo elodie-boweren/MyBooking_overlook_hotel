@@ -24,7 +24,6 @@ import {
   Gift,
 } from "lucide-react"
 import { useAuth } from "@/components/auth-provider"
-import { useIsAdmin, useIsEmployee } from "@/lib/auth-context"
 import { useState, useEffect } from "react"
 import { loyaltyApi } from "@/lib/api"
 import type { LoyaltyAccount } from "@/lib/api"
@@ -38,34 +37,8 @@ export function Navigation() {
   const [loyaltyAccount, setLoyaltyAccount] = useState<LoyaltyAccount | null>(null)
   const [loyaltyLoading, setLoyaltyLoading] = useState(false)
 
-  // Debug authentication state
-  console.log('Navigation Debug:', {
-    isAuthenticated,
-    isLoading,
-    user: user ? { 
-      id: user.id, 
-      email: user.email, 
-      name: user.firstName + ' ' + user.lastName,
-      role: user.role,
-      fullUser: user
-    } : null,
-    loyaltyAccount: loyaltyAccount ? { balance: loyaltyAccount.balance } : null,
-    loyaltyLoading
-  })
-  
-  // Debug loyalty points specifically
-  console.log('Loyalty Debug:', {
-    loyaltyAccount,
-    loyaltyLoading,
-    balance: loyaltyAccount?.balance,
-    userRole: user?.role,
-    isClient: user?.role === 'CLIENT',
-    shouldFetch: user && user.role === 'CLIENT' && isAuthenticated
-  })
-
   const handleLogout = () => {
-    logout()
-    router.push("/login")
+    void logout()
   }
 
   // Fetch loyalty points for clients

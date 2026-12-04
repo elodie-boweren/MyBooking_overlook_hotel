@@ -1,6 +1,6 @@
 "use client"
 
-import { useAuth, useIsClient, useIsEmployee, useIsAdmin } from '@/lib/auth-context'
+import { useAuth, useIsClient, useIsEmployee, useIsAdmin } from '@/components/auth-provider'
 import { useRouter } from 'next/navigation'
 import { useEffect, ReactNode } from 'react'
 import { COMPONENT_TEMPLATES } from '@/lib/style-constants'

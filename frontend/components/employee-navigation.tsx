@@ -26,17 +26,17 @@ import {
   X,
   CalendarDays,
 } from "lucide-react"
-import { useEmployeeAuth } from "./employee-auth-context"
+import { useAuth } from "@/components/auth-provider"
 
 export default function EmployeeNavigation() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
   const pathname = usePathname()
   const router = useRouter()
-  const { employee, logout } = useEmployeeAuth()
+  const { user, logout } = useAuth()
+  const employeeName = user ? `${user.firstName} ${user.lastName}`.trim() || user.email : ""
 
   const handleLogout = () => {
-    logout()
-    router.push("/employee/login")
+    void logout()
   }
 
   const navItems = [
@@ -83,26 +83,26 @@ export default function EmployeeNavigation() {
 
           {/* User Menu */}
           <div className="flex items-center gap-4">
-            {employee && (
+            {user && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="ghost" className="flex items-center gap-2">
                     <Avatar className="h-8 w-8">
                       <AvatarFallback>
-                        {employee.name
+                        {employeeName
                           .split(" ")
                           .map((n) => n[0])
                           .join("")}
                       </AvatarFallback>
                     </Avatar>
-                    <span className="hidden md:block text-sm font-medium">{employee.name}</span>
+                    <span className="hidden md:block text-sm font-medium">{employeeName}</span>
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-56">
                   <div className="px-2 py-1.5">
-                    <p className="text-sm font-medium">{employee.name}</p>
-                    <p className="text-xs text-gray-500">{employee.position}</p>
-                    <p className="text-xs text-gray-500">{employee.department}</p>
+                    <p className="text-sm font-medium">{employeeName}</p>
+                    <p className="text-xs text-gray-500">{user.role}</p>
+                    <p className="text-xs text-gray-500">{user.department ?? ""}</p>
                   </div>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem asChild>

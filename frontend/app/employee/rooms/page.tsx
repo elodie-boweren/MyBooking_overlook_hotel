@@ -2,10 +2,10 @@
 
 import { useEffect } from "react"
 import { useRouter } from "next/navigation"
-import { useEmployeeAuth } from "@/components/employee-auth-context"
+import { useAuth } from "@/components/auth-provider"
 
 export default function EmployeeRooms() {
-  const { employee, isLoading } = useEmployeeAuth()
+  const { user: employee, isLoading } = useAuth()
   const router = useRouter()
 
   useEffect(() => {

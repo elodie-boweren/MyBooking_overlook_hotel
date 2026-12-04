@@ -9,7 +9,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Bell, MessageSquare, Clock, AlertTriangle, Info, CheckCircle, Send, Eye, Users } from "lucide-react"
 import EmployeeNavigation from "@/components/employee-navigation"
-import { useEmployeeAuth } from "@/components/employee-auth-context"
+import { useAuth } from "@/components/auth-provider"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 
 interface Announcement {
@@ -100,7 +100,7 @@ const mockAnnouncements: Announcement[] = [
 ]
 
 export default function EmployeeAnnouncements() {
-  const { employee, isLoading } = useEmployeeAuth()
+  const { user: employee, isLoading } = useAuth()
   const router = useRouter()
   const [announcements, setAnnouncements] = useState<Announcement[]>(mockAnnouncements)
   const [selectedAnnouncement, setSelectedAnnouncement] = useState<Announcement | null>(null)
@@ -157,7 +157,7 @@ export default function EmployeeAnnouncements() {
     if (!announcement.isRead) {
       setAnnouncements((prev) =>
         prev.map((a) =>
-          a.id === announcement.id ? { ...a, isRead: true, readBy: [...(a.readBy || []), employee.employeeId] } : a,
+          a.id === announcement.id ? { ...a, isRead: true, readBy: [...(a.readBy || []), employee.publicId] } : a,
         ),
       )
     }
@@ -168,8 +168,8 @@ export default function EmployeeAnnouncements() {
 
     const newResponse: AnnouncementResponse = {
       id: `r${Date.now()}`,
-      employeeId: employee.employeeId,
-      employeeName: employee.name,
+      employeeId: employee.publicId,
+      employeeName: `${employee.firstName} ${employee.lastName}`.trim() || employee.email,
       content: responseText.trim(),
       createdAt: new Date().toISOString(),
     }

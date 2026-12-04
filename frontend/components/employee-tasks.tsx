@@ -78,11 +78,11 @@ export default function EmployeeTasks() {
         note: updateForm.note.trim() || undefined
       }
       
-      await employeeApi.updateTask(selectedTask.id, request)
+      await employeeApi.updateTask(selectedTask.publicId, request)
       
       // Update local state
       setTasks(prev => prev.map(task => 
-        task.id === selectedTask.id 
+        task.publicId === selectedTask.publicId 
           ? { ...task, status: updateForm.status, note: updateForm.note.trim() || task.note }
           : task
       ))

@@ -15,7 +15,8 @@ interface EventBookingModalProps {
   isOpen: boolean
   onClose: () => void
   event: {
-    id: number
+    publicId?: string
+    id?: string
     name: string
     eventType: string
     startAt: string
@@ -59,8 +60,8 @@ export function EventBookingModal({
     try {
       // Create event booking without reservation (standalone event booking)
       const bookingRequest: EventBookingCreateRequest = {
-        eventId: event.id,
-        reservationId: null, // No reservation required for standalone event bookings
+        eventPublicId: event.publicId ?? event.id,
+        reservationPublicId: null,
         numberOfParticipants: formData.participants,
         specialRequests: formData.specialRequests
       }

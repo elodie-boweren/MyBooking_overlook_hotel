@@ -58,14 +58,14 @@ export default function MyFeedbackPage() {
     }
 
     // Double-check that feedback doesn't already exist
-    if (feedbacks.some(feedback => feedback.reservationId === selectedReservation.id)) {
+    if (feedbacks.some(feedback => feedback.reservationPublicId === selectedReservation.publicId)) {
       toast.error("You have already submitted feedback for this reservation")
       return
     }
 
     try {
       await feedbackApi.createFeedback({
-        reservationId: selectedReservation.id,
+        reservationPublicId: selectedReservation.publicId,
         rating: formData.rating,
         comment: formData.comment
       })
@@ -148,7 +148,7 @@ export default function MyFeedbackPage() {
               <div className="space-y-2">
                 <Label htmlFor="reservation">Select Reservation</Label>
                 <Select onValueChange={(value) => {
-                  const reservation = reservations.find(r => r.id.toString() === value)
+                  const reservation = reservations.find(r => r.publicId === value)
                   setSelectedReservation(reservation || null)
                 }}>
                   <SelectTrigger>
@@ -158,7 +158,7 @@ export default function MyFeedbackPage() {
                     {(() => {
                       const availableReservations = reservations.filter(reservation => {
                         // Filter out reservations that already have feedback
-                        return !feedbacks.some(feedback => feedback.reservationId === reservation.id)
+                        return !feedbacks.some(feedback => feedback.reservationPublicId === reservation.publicId)
                       })
                       
                       if (availableReservations.length === 0) {
@@ -170,7 +170,7 @@ export default function MyFeedbackPage() {
                       }
                       
                       return availableReservations.map((reservation) => (
-                        <SelectItem key={reservation.id} value={reservation.id.toString()}>
+                        <SelectItem key={reservation.publicId} value={reservation.publicId}>
                           Room {reservation.roomNumber} - {new Date(reservation.checkInDate || reservation.checkIn).toLocaleDateString()} to {new Date(reservation.checkOutDate || reservation.checkOut).toLocaleDateString()}
                         </SelectItem>
                       ))

@@ -79,11 +79,11 @@ export default function EmployeeTrainings() {
         note: updateForm.note.trim() || undefined
       }
       
-      await employeeApi.updateTrainingStatus(selectedTraining.id, request)
+      await employeeApi.updateTrainingStatus(selectedTraining.trainingPublicId, request)
       
       // Update local state
       setTrainings(prev => prev.map(training => 
-        training.id === selectedTraining.id 
+        training.trainingPublicId === selectedTraining.trainingPublicId 
           ? { ...training, status: updateForm.status, note: updateForm.note.trim() || training.note }
           : training
       ))

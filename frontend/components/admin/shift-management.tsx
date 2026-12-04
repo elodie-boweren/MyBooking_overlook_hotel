@@ -27,7 +27,7 @@ import {
 import { adminShiftApi, adminEmployeesApi, AdminShift, CreateShiftRequest, UpdateShiftRequest, Employee } from "@/lib/api"
 
 interface ShiftFormData {
-  userId: number
+  userId: string
   startAt: string
   endAt: string
 }
@@ -50,7 +50,7 @@ export default function AdminShiftManagement() {
   const [searchTerm, setSearchTerm] = useState("")
   
   const [shiftForm, setShiftForm] = useState<ShiftFormData>({
-    userId: 0,
+    userId: "",
     startAt: "",
     endAt: ""
   })
@@ -113,7 +113,7 @@ export default function AdminShiftManagement() {
       setError(null)
       
       const request: CreateShiftRequest = {
-        employeeId: shiftForm.userId,
+        employeePublicId: shiftForm.userId,
         startAt: shiftForm.startAt,
         endAt: shiftForm.endAt
       }
@@ -121,7 +121,7 @@ export default function AdminShiftManagement() {
       await adminShiftApi.createShift(request)
       
       // Reset form and close dialog
-      setShiftForm({ userId: 0, startAt: "", endAt: "" })
+      setShiftForm({ userId: "", startAt: "", endAt: "" })
       setShowCreateDialog(false)
       
       // Refresh shifts list
@@ -148,7 +148,7 @@ export default function AdminShiftManagement() {
         endAt: updateForm.endAt
       }
       
-      await adminShiftApi.updateShift(selectedShift.id, request)
+      await adminShiftApi.updateShift(selectedShift.publicId, request)
       
       // Close dialog and refresh
       setShowUpdateDialog(false)
@@ -162,11 +162,11 @@ export default function AdminShiftManagement() {
     }
   }
 
-  const handleDeleteShift = async (shiftId: number) => {
+  const handleDeleteShift = async (shiftPublicId: string) => {
     if (!confirm('Are you sure you want to delete this shift?')) return
 
     try {
-      await adminShiftApi.deleteShift(shiftId)
+      await adminShiftApi.deleteShift(shiftPublicId)
       fetchShifts()
     } catch (error) {
       console.error('Error deleting shift:', error)
@@ -390,7 +390,7 @@ export default function AdminShiftManagement() {
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => handleDeleteShift(shift.id)}
+                      onClick={() => handleDeleteShift(shift.publicId)}
                       className="flex items-center gap-2 text-red-600 hover:text-red-700"
                     >
                       <Trash2 className="h-4 w-4" />
@@ -420,16 +420,16 @@ export default function AdminShiftManagement() {
               <select
                 id="userId"
                 value={shiftForm.userId}
-                onChange={(e) => setShiftForm(prev => ({ ...prev, userId: parseInt(e.target.value) }))}
+                onChange={(e) => setShiftForm(prev => ({ ...prev, userId: e.target.value }))}
                 className="w-full px-3 py-2 border border-gray-300 rounded-md"
                 required
                 disabled={isLoadingEmployees}
               >
-                <option value={0}>
+                <option value="">
                   {isLoadingEmployees ? 'Loading employees...' : 'Select an employee'}
                 </option>
                 {employees.map(employee => (
-                  <option key={employee.userId} value={employee.userId}>
+                  <option key={employee.employeePublicId} value={employee.employeePublicId}>
                     {employee.firstName} {employee.lastName} ({employee.email})
                   </option>
                 ))}

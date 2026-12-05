@@ -19,7 +19,10 @@ FROM eclipse-temurin:17.0.14_7-jre-jammy AS runtime
 
 WORKDIR /app
 
-RUN groupadd --system appgroup && useradd --system --gid appgroup --no-create-home appuser
+RUN apt-get update \
+  && apt-get upgrade -y --no-install-recommends \
+  && rm -rf /var/lib/apt/lists/* \
+  && groupadd --system appgroup && useradd --system --gid appgroup --no-create-home appuser
 
 COPY --from=builder --chown=appuser:appgroup /workspace/backend/target/hotel-management-*.jar /app/app.jar
 

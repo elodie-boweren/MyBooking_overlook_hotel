@@ -1,0 +1,108 @@
+# =============================================================================
+# MyBooking — Full-Stack 5-Network Containerized E2E Overlay (IDP-T13 / CICD-012)
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.e2e.yml up -d --build
+#
+# Uses strictly synthetic, short-lived E2E test credentials (NEVER prod secrets).
+# Preserves the 5-network isolation matrix:
+#   - spring-backend : backend_db_net + bff_backend_net + jwks_edge_net ONLY
+#                      (excluded from kc_db_net, bff_idp_net, bff_redis_net)
+#   - nextjs-bff     : bff_idp_net + bff_redis_net + bff_backend_net ONLY
+#                      (excluded from kc_db_net, backend_db_net)
+#   - kc-jwks-edge   : read-only public JWKS-only reverse proxy (no /token or /admin)
+# =============================================================================
+
+services:
+  keycloak:
+    environment:
+      KC_BFF_REDIRECT_URI: ${KC_BFF_REDIRECT_URI:-http://localhost:3000/api/auth/callback}
+      KC_BFF_WEB_ORIGIN: ${KC_BFF_WEB_ORIGIN:-http://localhost:3000}
+      KC_BFF_POST_LOGOUT_REDIRECT_URI: ${KC_BFF_POST_LOGOUT_REDIRECT_URI:-http://localhost:3000/*}
+      KC_BFF_BACKCHANNEL_LOGOUT_URL: http://nextjs-bff:3000/api/auth/backchannel-logout
+      KC_CLIENT_SECRET_BFF: ${E2E_KC_CLIENT_SECRET_BFF:-e2e_synthetic_bff_client_secret_only}
+      KC_IMPORT_DEV_USERS: "true"
+
+  kc-jwks-edge:
+    image: nginx:1.27.3-alpine
+    container_name: mybooking-kc-jwks-edge
+    restart: unless-stopped
+    volumes:
+      - ./infra/e2e/kc-jwks-edge.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      keycloak:
+        condition: service_healthy
+    networks:
+      - bff_idp_net
+      - jwks_edge_net
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -T 3 -O /dev/null http://127.0.0.1:8080/realms/mybooking/protocol/openid-connect/certs"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+  spring-backend:
+    image: mybooking-backend:e2e
+    container_name: mybooking-spring-backend
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://app-db:5432/${DB_NAME:-mybooking}
+      DB_USER: ${DB_USER:-mybooking}
+      DB_PASS: ${DB_PASS:-dev_only_app_db_password_change_me}
+      APP_SECURITY_ISSUER_URI: http://127.0.0.1:${KC_HOST_PORT:-8180}/realms/mybooking
+      APP_SECURITY_JWK_SET_URI: http://kc-jwks-edge:8080/realms/mybooking/protocol/openid-connect/certs
+      APP_SECURITY_EXPECTED_AUDIENCE: mybooking-api
+      APP_SECURITY_EXPECTED_AZP: mybooking-bff
+      APP_CORS_ALLOWED_ORIGINS: http://localhost:3000
+    depends_on:
+      app-db:
+        condition: service_healthy
+      kc-jwks-edge:
+        condition: service_healthy
+    networks:
+      - backend_db_net
+      - bff_backend_net
+      - jwks_edge_net
+
+  nextjs-bff:
+    image: mybooking-bff:e2e
+    container_name: mybooking-nextjs-bff
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      # Local/CI HTTP E2E runs the standalone production bundle; BFF_ALLOW_LOCAL_HTTP_E2E
+      # is strictly bounded to localhost/127.0.0.1 origins (non-localhost prod stays HTTPS-only).
+      BFF_ALLOW_LOCAL_HTTP_E2E: "true"
+      APP_BASE_URL: http://localhost:${BFF_HOST_PORT:-3000}
+      BACKEND_INTERNAL_BASE_URL: http://spring-backend:8080
+      OIDC_ISSUER: http://127.0.0.1:${KC_HOST_PORT:-8180}/realms/mybooking
+      OIDC_INTERNAL_BASE_URL: http://keycloak:8080/realms/mybooking
+      KC_CLIENT_ID: mybooking-bff
+      KC_CLIENT_SECRET_BFF: ${E2E_KC_CLIENT_SECRET_BFF:-e2e_synthetic_bff_client_secret_only}
+      REDIS_URL: redis://${REDIS_ACL_USER:-bff_app}:${REDIS_PASSWORD:-dev_only_redis_password_change_me}@bff-redis:6379/0
+      OIDC_TXN_SECRET: ${E2E_OIDC_TXN_SECRET:-e2e_synthetic_32_byte_oidc_txn_secret_only}
+      BFF_MASTER_KEK_JSON: ${E2E_BFF_MASTER_KEK_JSON:-{"activeKeyId":"v1","keys":{"v1":"BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ="}}}
+    ports:
+      - "127.0.0.1:${BFF_HOST_PORT:-3000}:3000"
+    depends_on:
+      keycloak:
+        condition: service_healthy
+      bff-redis:
+        condition: service_healthy
+      spring-backend:
+        condition: service_healthy
+    networks:
+      - bff_idp_net
+      - bff_redis_net
+      - bff_backend_net
+
+networks:
+  jwks_edge_net:
+    name: mybooking_jwks_edge_net
+    driver: bridge
+    internal: true

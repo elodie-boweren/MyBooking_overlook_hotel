@@ -11,6 +11,7 @@ import com.MyBooking.employee.repository.EmployeeRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.convert.converter.Converter;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -173,7 +174,19 @@ public class JwtAuthenticationConverter implements Converter<Jwt, AbstractAuthen
 
         String firstName = jwt.getClaimAsString("given_name");
         String lastName = jwt.getClaimAsString("family_name");
-        return identityProvisioningService.provisionClientJit(issuer, subject, normalizedEmail, firstName, lastName);
+        try {
+            return identityProvisioningService.provisionClientJit(issuer, subject, normalizedEmail, firstName, lastName);
+        } catch (DataIntegrityViolationException raceEx) {
+            // Concurrent first-login race: REQUIRES_NEW rolled back cleanly, so re-read
+            // in a fresh query outside the aborted transaction.
+            return userRepository.findByExternalIssuerAndExternalSubject(issuer, subject)
+                    .orElseThrow(() -> {
+                        log.warn("SECURITY_AUDIT [CASE_3_RACE_COLLISION]: Concurrent email collision during JIT for (iss={}, sub={})",
+                                issuer, subject);
+                        return new AccountLinkConflictException(
+                                "ACCOUNT_LINK_CONFLICT: Existing account conflict detected during identity provisioning");
+                    });
+        }
     }
 
     private String extractIssuer(Jwt jwt) {

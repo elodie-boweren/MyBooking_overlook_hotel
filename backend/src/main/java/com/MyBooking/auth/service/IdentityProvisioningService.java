@@ -10,7 +10,6 @@ import com.MyBooking.loyalty.domain.LoyaltyAccount;
 import com.MyBooking.loyalty.repository.LoyaltyAccountRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -91,31 +90,21 @@ public class IdentityProvisioningService {
         newClient.setEmailVerified(true);
         newClient.setEnabled(true);
 
-        try {
-            User saved = userRepository.saveAndFlush(newClient);
+        // Let DataIntegrityViolationException propagate so Spring cleanly rolls back
+        // this REQUIRES_NEW transaction (in PostgreSQL, querying inside an aborted
+        // transaction or dirty Hibernate session fails with HHH000099). The caller
+        // (JwtAuthenticationConverter) recovers by re-reading (iss, sub) in a fresh query.
+        User saved = userRepository.saveAndFlush(newClient);
 
-            if (loyaltyAccountRepository.findByUserId(saved.getId()).isEmpty()) {
-                loyaltyAccountRepository.saveAndFlush(new LoyaltyAccount(saved, 0));
-            }
-            notificationPreferenceRepository.save(new NotificationPreference(saved, "RESERVATION", true, false, true));
-            notificationPreferenceRepository.save(new NotificationPreference(saved, "FEEDBACK", true, false, true));
-
-            log.info("JIT provisioned new CLIENT user publicId={} for (iss={}, sub={})",
-                    saved.getPublicId(), issuer, subject);
-            return saved;
-        } catch (DataIntegrityViolationException raceEx) {
-            // Concurrent first-login race: re-read by exact (iss, sub)
-            Optional<User> concurrentWinner = userRepository.findByExternalIssuerAndExternalSubject(issuer, subject);
-            if (concurrentWinner.isPresent()) {
-                log.info("Concurrent JIT login race resolved cleanly for (iss={}, sub={})", issuer, subject);
-                return concurrentWinner.get();
-            }
-            // Otherwise it was an email uniqueness race (Case 3 collision)
-            log.warn("SECURITY_AUDIT [CASE_3_RACE_COLLISION]: Concurrent email collision during JIT for (iss={}, sub={})",
-                    issuer, subject);
-            throw new AccountLinkConflictException(
-                    "ACCOUNT_LINK_CONFLICT: Existing account conflict detected during identity provisioning");
+        if (loyaltyAccountRepository.findByUserId(saved.getId()).isEmpty()) {
+            loyaltyAccountRepository.saveAndFlush(new LoyaltyAccount(saved, 0));
         }
+        notificationPreferenceRepository.save(new NotificationPreference(saved, "RESERVATION", true, false, true));
+        notificationPreferenceRepository.save(new NotificationPreference(saved, "FEEDBACK", true, false, true));
+
+        log.info("JIT provisioned new CLIENT user publicId={} for (iss={}, sub={})",
+                saved.getPublicId(), issuer, subject);
+        return saved;
     }
 
     private String sanitizeName(String value, String fallback) {

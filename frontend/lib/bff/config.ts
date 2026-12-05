@@ -191,7 +191,12 @@ export function loadBffConfig(env: NodeJS.ProcessEnv = process.env): BffConfig {
     ? parseHttpUrl(oidcInternalBaseRaw, "OIDC_INTERNAL_BASE_URL").toString().replace(/\/$/, "")
     : oidcIssuerUrl.toString().replace(/\/$/, "");
 
-  if (isProduction) {
+  const allowLocalHttpE2e =
+    env.BFF_ALLOW_LOCAL_HTTP_E2E === "true" &&
+    isLocalhostHost(appBaseUrl.hostname) &&
+    isLocalhostHost(oidcIssuerUrl.hostname);
+
+  if (isProduction && !allowLocalHttpE2e) {
     if (appBaseUrl.protocol !== "https:") {
       throw new BffConfigError("APP_BASE_URL must use https:// in production");
     }

@@ -19,6 +19,7 @@ services:
       KC_BFF_WEB_ORIGIN: ${KC_BFF_WEB_ORIGIN:-http://localhost:3000}
       KC_BFF_POST_LOGOUT_REDIRECT_URI: ${KC_BFF_POST_LOGOUT_REDIRECT_URI:-http://localhost:3000/*}
       KC_BFF_BACKCHANNEL_LOGOUT_URL: http://nextjs-bff:3000/api/auth/backchannel-logout
+      KC_CLIENT_SECRET_BFF: ${E2E_KC_CLIENT_SECRET_BFF:-e2e_synthetic_bff_client_secret_only}
       KC_IMPORT_DEV_USERS: "true"
 
   kc-jwks-edge:
@@ -74,18 +75,18 @@ services:
       dockerfile: Dockerfile
     restart: unless-stopped
     environment:
-      # Local/CI HTTP E2E runs the standalone production bundle with NODE_ENV=test
-      # so loadBffConfig permits http://localhost:3000 (production uses NODE_ENV=production + https://).
-      NODE_ENV: test
+      # Local/CI HTTP E2E runs the standalone production bundle; BFF_ALLOW_LOCAL_HTTP_E2E
+      # is strictly bounded to localhost/127.0.0.1 origins (non-localhost prod stays HTTPS-only).
+      BFF_ALLOW_LOCAL_HTTP_E2E: "true"
       APP_BASE_URL: http://localhost:${BFF_HOST_PORT:-3000}
       BACKEND_INTERNAL_BASE_URL: http://spring-backend:8080
       OIDC_ISSUER: http://127.0.0.1:${KC_HOST_PORT:-8180}/realms/mybooking
       OIDC_INTERNAL_BASE_URL: http://keycloak:8080/realms/mybooking
       KC_CLIENT_ID: mybooking-bff
-      KC_CLIENT_SECRET_BFF: ${KC_CLIENT_SECRET_BFF:-dev_only_bff_client_secret_change_me}
+      KC_CLIENT_SECRET_BFF: ${E2E_KC_CLIENT_SECRET_BFF:-e2e_synthetic_bff_client_secret_only}
       REDIS_URL: redis://${REDIS_ACL_USER:-bff_app}:${REDIS_PASSWORD:-dev_only_redis_password_change_me}@bff-redis:6379/0
-      OIDC_TXN_SECRET: ${OIDC_TXN_SECRET:-e2e_synthetic_32_byte_oidc_txn_secret_only}
-      BFF_MASTER_KEK_JSON: ${BFF_MASTER_KEK_JSON:-{"activeKeyId":"v1","keys":{"v1":"BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB="}}}
+      OIDC_TXN_SECRET: ${E2E_OIDC_TXN_SECRET:-e2e_synthetic_32_byte_oidc_txn_secret_only}
+      BFF_MASTER_KEK_JSON: ${E2E_BFF_MASTER_KEK_JSON:-{"activeKeyId":"v1","keys":{"v1":"BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ="}}}
     ports:
       - "127.0.0.1:${BFF_HOST_PORT:-3000}:3000"
     depends_on:

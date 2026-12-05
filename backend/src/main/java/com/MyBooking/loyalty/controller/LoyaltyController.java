@@ -1,8 +1,12 @@
 package com.MyBooking.loyalty.controller;
 
 import com.MyBooking.auth.domain.Role;
+import com.MyBooking.common.security.HotelSecurityEvaluator;
 import com.MyBooking.common.security.UserPrincipal;
-import com.MyBooking.loyalty.dto.*;
+import com.MyBooking.loyalty.dto.LoyaltyAccountResponseDto;
+import com.MyBooking.loyalty.dto.LoyaltyTransactionResponseDto;
+import com.MyBooking.loyalty.dto.PointsCalculationDto;
+import com.MyBooking.loyalty.dto.RedeemPointsRequestDto;
 import com.MyBooking.loyalty.service.LoyaltyService;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -15,9 +19,12 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
+import java.util.UUID;
 
 /**
- * Controller for loyalty management (Client access)
+ * IDP-T09 (ADR-0021 / T-06 / T-07):
+ * Client loyalty controller using RFC 9562 UUIDv7 identifiers, strict self-ownership
+ * enforcement, and uniform anti-oracle {@code 404 Not Found} responses on peer UUIDs.
  */
 @RestController
 @RequestMapping("/api/loyalty")
@@ -30,105 +37,68 @@ public class LoyaltyController {
         this.loyaltyService = loyaltyService;
     }
 
-    // ==================== CLIENT LOYALTY ENDPOINTS ====================
-
-    /**
-     * CLIENT: Get my loyalty account
-     * Requires CLIENT role.
-     */
     @GetMapping("/account")
     @PreAuthorize("hasRole('CLIENT')")
     public ResponseEntity<LoyaltyAccountResponseDto> getMyLoyaltyAccount(
             @AuthenticationPrincipal UserPrincipal principal) {
-        Long userId = principal.getId();
-        LoyaltyAccountResponseDto response = loyaltyService.getLoyaltyAccountByUserIdAsDto(userId);
-        return ResponseEntity.ok(response);
+        return ResponseEntity.ok(loyaltyService.getLoyaltyAccountByUserIdAsDto(principal.getId()));
     }
 
-    /**
-     * CLIENT: Create my loyalty account
-     * Requires CLIENT role.
-     */
     @PostMapping("/account")
     @PreAuthorize("hasRole('CLIENT')")
     public ResponseEntity<LoyaltyAccountResponseDto> createMyLoyaltyAccount(
             @AuthenticationPrincipal UserPrincipal principal) {
-        Long userId = principal.getId();
-        LoyaltyAccountResponseDto response = loyaltyService.createLoyaltyAccountAsDto(userId);
+        LoyaltyAccountResponseDto response = loyaltyService.createLoyaltyAccountAsDto(principal.getId());
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
-    /**
-     * CLIENT: Get my transaction history
-     * Requires CLIENT role.
-     */
     @GetMapping("/transactions")
     @PreAuthorize("hasRole('CLIENT')")
     public ResponseEntity<Page<LoyaltyTransactionResponseDto>> getMyTransactions(
             @AuthenticationPrincipal UserPrincipal principal,
             Pageable pageable) {
-        Long userId = principal.getId();
-        Page<LoyaltyTransactionResponseDto> transactions = loyaltyService.getTransactionsByUserIdAsDto(userId, pageable);
-        return ResponseEntity.ok(transactions);
+        return ResponseEntity.ok(loyaltyService.getTransactionsByUserIdAsDto(principal.getId(), pageable));
     }
 
-    /**
-     * CLIENT: Redeem points
-     * Requires CLIENT role.
-     */
     @PostMapping("/redeem")
     @PreAuthorize("hasRole('CLIENT')")
     public ResponseEntity<LoyaltyTransactionResponseDto> redeemPoints(
             @AuthenticationPrincipal UserPrincipal principal,
             @Valid @RequestBody RedeemPointsRequestDto request) {
-        Long userId = principal.getId();
-        // For client operations, ignore the userId in the request and use the authenticated user's ID
+        // Strictly ignore any client-supplied userPublicId; always bind to authenticated caller
         LoyaltyTransactionResponseDto response = loyaltyService.redeemPointsAsDto(
-                userId, request.getPoints(), request.getReason());
+            principal.getId(), request.getPoints(), request.getReason());
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
-    /**
-     * CLIENT: Calculate points for an amount
-     * Requires CLIENT role.
-     */
     @GetMapping("/calculate-points")
     @PreAuthorize("hasRole('CLIENT')")
-    public ResponseEntity<PointsCalculationDto> calculatePoints(
-            @RequestParam BigDecimal amount) {
-        PointsCalculationDto response = loyaltyService.calculatePointsAsDto(amount);
-        return ResponseEntity.ok(response);
+    public ResponseEntity<PointsCalculationDto> calculatePoints(@RequestParam BigDecimal amount) {
+        return ResponseEntity.ok(loyaltyService.calculatePointsAsDto(amount));
     }
 
-    /**
-     * ALL ROLES: Get loyalty account by ID
-     */
-    @GetMapping("/account/{accountId}")
-    @PreAuthorize("hasAnyRole('CLIENT', 'EMPLOYEE', 'ADMIN')")
-    public ResponseEntity<LoyaltyAccountResponseDto> getLoyaltyAccountById(
-            @PathVariable Long accountId,
+    @GetMapping("/account/{accountPublicId}")
+    @PreAuthorize("hasRole('CLIENT') or hasRole('ADMIN') or (hasRole('EMPLOYEE') and @hotelSecurity.isActiveEmployee(authentication) and @hotelSecurity.hasDefaultPropertyAccess(authentication))")
+    public ResponseEntity<LoyaltyAccountResponseDto> getLoyaltyAccountByPublicId(
+            @PathVariable UUID accountPublicId,
             @AuthenticationPrincipal UserPrincipal principal) {
-        LoyaltyAccountResponseDto response = loyaltyService.getLoyaltyAccountByIdAsDto(accountId);
-        if (!Role.ADMIN.name().equals(principal.getRole()) && !Role.EMPLOYEE.name().equals(principal.getRole())
-                && !response.getUserId().equals(principal.getId())) {
-            throw new org.springframework.security.access.AccessDeniedException("Cannot access another user's loyalty account");
+        if (principal.getDomainRole() == Role.ADMIN || principal.getDomainRole() == Role.EMPLOYEE) {
+            return ResponseEntity.ok(loyaltyService.getLoyaltyAccountByPublicIdAsDto(accountPublicId));
         }
-        return ResponseEntity.ok(response);
+        return ResponseEntity.ok(loyaltyService.getLoyaltyAccountByPublicIdAndUserIdAsDto(accountPublicId, principal.getId()));
     }
 
-    /**
-     * ALL ROLES: Get loyalty account by user ID
-     */
-    @GetMapping("/account/user/{userId}")
-    @PreAuthorize("hasAnyRole('CLIENT', 'EMPLOYEE', 'ADMIN')")
-    public ResponseEntity<LoyaltyAccountResponseDto> getLoyaltyAccountByUserId(
-            @PathVariable Long userId,
+    @GetMapping("/account/user/{userPublicId}")
+    @PreAuthorize("hasRole('CLIENT') or hasRole('ADMIN') or (hasRole('EMPLOYEE') and @hotelSecurity.isActiveEmployee(authentication) and @hotelSecurity.hasDefaultPropertyAccess(authentication))")
+    public ResponseEntity<LoyaltyAccountResponseDto> getLoyaltyAccountByUserPublicId(
+            @PathVariable UUID userPublicId,
             @AuthenticationPrincipal UserPrincipal principal) {
-        if (!Role.ADMIN.name().equals(principal.getRole()) && !Role.EMPLOYEE.name().equals(principal.getRole())
-                && !userId.equals(principal.getId())) {
-            throw new org.springframework.security.access.AccessDeniedException("Cannot access another user's loyalty account");
+        if (principal.getDomainRole() == Role.CLIENT) {
+            if (!userPublicId.equals(principal.getPublicId())) {
+                throw HotelSecurityEvaluator.resourceNotFound();
+            }
+            return ResponseEntity.ok(loyaltyService.getLoyaltyAccountByUserIdAsDto(principal.getId()));
         }
-        LoyaltyAccountResponseDto response = loyaltyService.getLoyaltyAccountByUserIdAsDto(userId);
-        return ResponseEntity.ok(response);
+        return ResponseEntity.ok(loyaltyService.getLoyaltyAccountByUserPublicIdAsDto(userPublicId));
     }
 }

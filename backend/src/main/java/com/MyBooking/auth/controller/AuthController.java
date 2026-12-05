@@ -3,356 +3,210 @@ package com.MyBooking.auth.controller;
 import com.MyBooking.auth.domain.NotificationPreference;
 import com.MyBooking.auth.domain.Role;
 import com.MyBooking.auth.domain.User;
-import com.MyBooking.auth.dto.ChangePasswordRequestDto;
-import com.MyBooking.auth.dto.LoginRequestDto;
-import com.MyBooking.auth.dto.LoginResponseDto;
+import com.MyBooking.auth.dto.AdminUserCreateDto;
+import com.MyBooking.auth.dto.AdminUserUpdateDto;
+import com.MyBooking.auth.dto.ClientProfileUpdateDto;
+import com.MyBooking.auth.dto.NotificationPreferenceResponseDto;
 import com.MyBooking.auth.dto.NotificationPreferenceUpdateDto;
 import com.MyBooking.auth.dto.UserResponseDto;
 import com.MyBooking.auth.service.AuthService;
-import com.MyBooking.common.exception.BusinessRuleException;
-import com.MyBooking.common.exception.NotFoundException;
-import com.MyBooking.common.mapper.PageResponse;
-import com.MyBooking.common.security.JwtService;
 import com.MyBooking.common.security.UserPrincipal;
 import jakarta.validation.Valid;
-import jakarta.validation.Validator;
-import jakarta.validation.ConstraintViolation;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.Set;
-
-import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.util.List;
+import java.util.UUID;
 
 /**
- * REST Controller for authentication and user management
- * Uses hybrid approach: DTOs for security-critical operations, entities for simple operations
+ * IDP-T07 / IDP-T08 (ADR-0021 / OWASP API3:2023):
+ * REST Controller for authenticated caller profile, notification preferences,
+ * and admin user lifecycle management.
+ *
+ * <p>Uses narrow, operation-specific DTOs exclusively (zero raw JPA entity serialization
+ * or deserialization) and RFC 9562 UUIDv7 {@code publicId} external identifiers.
  */
 @RestController
 @RequestMapping("/api/auth")
-@CrossOrigin(origins = "*")
 public class AuthController {
 
     @Autowired
     private AuthService authService;
-    
-    @Autowired
-    private JwtService jwtService;
 
     /**
-     * User registration 
+     * Authoritative authenticated caller identity endpoint returning sanitized
+     * {@link UserResponseDto} with UUIDv7 {@code publicId}, {@code role},
+     * {@code department}, and {@code enabled} status.
      */
-    @PostMapping("/register")
-    public ResponseEntity<User> register(@Valid @RequestBody User user) {
-        try {
-            // Self-registration is strictly restricted to CLIENT role regardless of request payload
-            User registeredUser = authService.registerUser(
-                user.getEmail(),
-                user.getPassword(),
-                user.getFirstName(),
-                user.getLastName(),
-                user.getPhone(),
-                user.getAddress(),
-                user.getBirthDate(),
-                Role.CLIENT
-            );
-            return ResponseEntity.status(HttpStatus.CREATED).body(registeredUser);
-        } catch (BusinessRuleException e) {
-            return ResponseEntity.badRequest().build();
-        }
+    @GetMapping("/me")
+    @PreAuthorize("hasAnyRole('CLIENT', 'EMPLOYEE', 'ADMIN')")
+    public ResponseEntity<UserResponseDto> getMe(@AuthenticationPrincipal UserPrincipal principal) {
+        User user = authService.getUserById(principal.getId());
+        return ResponseEntity.ok(UserResponseDto.from(user, principal.getDepartment()));
     }
 
     /**
-     * User authentication - Uses DTO for security
-     */
-    @PostMapping("/login")
-    public ResponseEntity<LoginResponseDto> login(@Valid @RequestBody LoginRequestDto loginRequest) {
-        try {
-            String token = authService.authenticateUser(loginRequest.getEmail(), loginRequest.getPassword());
-            User user = authService.getUserProfile(loginRequest.getEmail());
-            
-            // Calculate token expiration (24 hours)
-            LocalDateTime expiresAt = LocalDateTime.now().plusHours(24);
-            
-            LoginResponseDto response = new LoginResponseDto(
-                token,
-                user.getId(),
-                user.getEmail(),
-                user.getFirstName(),
-                user.getLastName(),
-                user.getRole(),
-                expiresAt
-            );
-            
-            return ResponseEntity.ok(response);
-        } catch (NotFoundException | BusinessRuleException e) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
-        }
-    }
-
-    /**
-     * Get user profile - Uses DTO to exclude password
+     * Get authenticated caller profile.
      */
     @GetMapping("/profile")
     @PreAuthorize("hasAnyRole('CLIENT', 'EMPLOYEE', 'ADMIN')")
     public ResponseEntity<UserResponseDto> getProfile(@AuthenticationPrincipal UserPrincipal principal) {
-        try {
-            String email = principal.getEmail();
-            User user = authService.getUserProfile(email);
-            
-            UserResponseDto response = new UserResponseDto(
-                user.getId(),
-                user.getFirstName(),
-                user.getLastName(),
-                user.getEmail(),
-                user.getPhone(),
-                user.getAddress(),
-                user.getBirthDate(),
-                user.getRole(),
-                user.getCreatedAt(),
-                user.getUpdatedAt()
-            );
-            
-            return ResponseEntity.ok(response);
-        } catch (NotFoundException e) {
-            return ResponseEntity.notFound().build();
-        }
+        User user = authService.getUserById(principal.getId());
+        return ResponseEntity.ok(UserResponseDto.from(user, principal.getDepartment()));
     }
 
     /**
-     * Update user profile 
+     * Update authenticated caller profile using narrow {@link ClientProfileUpdateDto}
+     * (blocks mass assignment of {@code id}, {@code publicId}, {@code email}, {@code role}, {@code enabled}).
      */
     @PutMapping("/profile")
     @PreAuthorize("hasAnyRole('CLIENT', 'EMPLOYEE', 'ADMIN')")
-    public ResponseEntity<User> updateProfile(
+    public ResponseEntity<UserResponseDto> updateProfile(
             @AuthenticationPrincipal UserPrincipal principal,
-            @Valid @RequestBody User user) {
-        try {
-            String email = principal.getEmail();
-            User updatedUser = authService.updateUserProfile(
-                email,
-                user.getFirstName(),
-                user.getLastName(),
-                user.getPhone(),
-                user.getAddress(),
-                user.getBirthDate()
-            );
-            return ResponseEntity.ok(updatedUser);
-        } catch (NotFoundException e) {
-            return ResponseEntity.notFound().build();
-        }
+            @Valid @RequestBody ClientProfileUpdateDto request) {
+        User updatedUser = authService.updateUserProfile(
+            principal.getEmail(),
+            request.getFirstName(),
+            request.getLastName(),
+            request.getPhone(),
+            request.getAddress(),
+            request.getBirthDate()
+        );
+        return ResponseEntity.ok(UserResponseDto.from(updatedUser, principal.getDepartment()));
     }
 
     /**
-     * Change password - Uses DTO for security
-     */
-    @PutMapping("/change-password")
-    @PreAuthorize("hasAnyRole('CLIENT', 'EMPLOYEE', 'ADMIN')")
-    public ResponseEntity<Void> changePassword(
-            @AuthenticationPrincipal UserPrincipal principal,
-            @Valid @RequestBody ChangePasswordRequestDto request) {
-        try {
-            String email = principal.getEmail();
-            authService.changePassword(email, request.getCurrentPassword(), request.getNewPassword());
-            return ResponseEntity.ok().build();
-        } catch (NotFoundException e) {
-            return ResponseEntity.notFound().build();
-        } catch (BusinessRuleException e) {
-            return ResponseEntity.badRequest().build();
-        }
-    }
-
-    /**
-     * Reset password 
-     */
-    @PutMapping("/reset-password")
-    @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<Void> resetPassword(
-            @RequestParam String email,
-            @RequestParam String newPassword) {
-        try {
-            authService.resetPassword(email, newPassword);
-            return ResponseEntity.ok().build();
-        } catch (NotFoundException e) {
-            return ResponseEntity.notFound().build();
-        }
-    }
-
-    /**
-     * Get user notification preferences - Uses entity directly
+     * Get caller notification preferences as narrow {@link NotificationPreferenceResponseDto}
+     * scoped by {@code (userPublicId, notificationType)} with zero internal {@code BIGINT id}.
      */
     @GetMapping("/notification-preferences")
     @PreAuthorize("hasAnyRole('CLIENT', 'EMPLOYEE', 'ADMIN')")
-    public ResponseEntity<List<NotificationPreference>> getNotificationPreferences(
+    public ResponseEntity<List<NotificationPreferenceResponseDto>> getNotificationPreferences(
             @AuthenticationPrincipal UserPrincipal principal) {
-        try {
-            String email = principal.getEmail();
-            List<NotificationPreference> preferences = authService.getUserNotificationPreferences(email);
-            return ResponseEntity.ok(preferences);
-        } catch (NotFoundException e) {
-            return ResponseEntity.notFound().build();
-        }
+        List<NotificationPreferenceResponseDto> preferences = authService
+            .getUserNotificationPreferences(principal.getEmail())
+            .stream()
+            .map(NotificationPreferenceResponseDto::from)
+            .toList();
+        return ResponseEntity.ok(preferences);
     }
 
     /**
-     * Update notification preference - Uses entity directly
+     * Update caller notification preference.
      */
     @PutMapping("/notification-preferences")
     @PreAuthorize("hasAnyRole('CLIENT', 'EMPLOYEE', 'ADMIN')")
-    public ResponseEntity<NotificationPreference> updateNotificationPreference(
+    public ResponseEntity<NotificationPreferenceResponseDto> updateNotificationPreference(
             @AuthenticationPrincipal UserPrincipal principal,
             @Valid @RequestBody NotificationPreferenceUpdateDto request) {
-        try {
-            String email = principal.getEmail();
-            NotificationPreference updatedPreference = authService.updateNotificationPreference(
-                email,
-                request.getNotificationType(),
-                request.getEmailEnabled(),
-                request.getSmsEnabled(),
-                request.getPushEnabled()
-            );
-            return ResponseEntity.ok(updatedPreference);
-        } catch (NotFoundException e) {
-            return ResponseEntity.notFound().build();
-        }
+        NotificationPreference updatedPreference = authService.updateNotificationPreference(
+            principal.getEmail(),
+            request.getNotificationType(),
+            request.getEmailEnabled(),
+            request.getSmsEnabled(),
+            request.getPushEnabled()
+        );
+        return ResponseEntity.ok(NotificationPreferenceResponseDto.from(updatedPreference));
     }
 
     /**
-     * Get all users - Admin only, uses entity directly
+     * Get all users (Admin only) as sanitized {@link UserResponseDto} list.
      */
     @GetMapping("/users")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<List<User>> getAllUsers() {
-        List<User> users = authService.getAllUsers();
+    public ResponseEntity<List<UserResponseDto>> getAllUsers() {
+        List<UserResponseDto> users = authService.getAllUsers()
+            .stream()
+            .map(UserResponseDto::from)
+            .toList();
         return ResponseEntity.ok(users);
     }
 
     /**
-     * Get users by role - Admin only, uses entity directly
+     * Get users by role (Admin only) as sanitized {@link UserResponseDto} list.
      */
     @GetMapping("/users/role/{role}")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<List<User>> getUsersByRole(@PathVariable Role role) {
-        List<User> users = authService.getUsersByRole(role);
+    public ResponseEntity<List<UserResponseDto>> getUsersByRole(@PathVariable Role role) {
+        List<UserResponseDto> users = authService.getUsersByRole(role)
+            .stream()
+            .map(UserResponseDto::from)
+            .toList();
         return ResponseEntity.ok(users);
     }
 
     /**
-     * Create user - Admin only, uses entity directly
+     * Provision a federated domain user without storing domain passwords (Admin only).
      */
     @PostMapping("/users")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<User> createUser(@Valid @RequestBody User user) {
-        try {
-            User createdUser = authService.registerUser(
-                user.getEmail(),
-                user.getPassword(),
-                user.getFirstName(),
-                user.getLastName(),
-                user.getPhone(),
-                user.getAddress(),
-                user.getBirthDate(),
-                user.getRole()
-            );
-            return ResponseEntity.status(HttpStatus.CREATED).body(createdUser);
-        } catch (BusinessRuleException e) {
-            return ResponseEntity.badRequest().build();
-        }
+    public ResponseEntity<UserResponseDto> createUser(@Valid @RequestBody AdminUserCreateDto request) {
+        User createdUser = authService.createFederatedUser(
+            request.getEmail(),
+            request.getFirstName(),
+            request.getLastName(),
+            request.getPhone(),
+            request.getAddress(),
+            request.getBirthDate(),
+            request.getRole(),
+            request.getExternalIssuer(),
+            request.getExternalSubject(),
+            request.getEnabled()
+        );
+        return ResponseEntity.status(HttpStatus.CREATED).body(UserResponseDto.from(createdUser));
     }
 
     /**
-     * Get user by ID - Admin only
+     * Get user by UUIDv7 {@code publicId} (Admin only).
      */
-    @GetMapping("/users/{userId}")
+    @GetMapping("/users/{publicId}")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<UserResponseDto> getUserById(@PathVariable Long userId) {
-        try {
-            User user = authService.getUserById(userId);
-            UserResponseDto response = new UserResponseDto(
-                user.getId(),
-                user.getFirstName(),
-                user.getLastName(),
-                user.getEmail(),
-                user.getPhone(),
-                user.getAddress(),
-                user.getBirthDate(),
-                user.getRole(),
-                user.getCreatedAt(),
-                user.getUpdatedAt()
-            );
-            return ResponseEntity.ok(response);
-        } catch (NotFoundException e) {
-            return ResponseEntity.notFound().build();
-        }
+    public ResponseEntity<UserResponseDto> getUserByPublicId(@PathVariable UUID publicId) {
+        User user = authService.getUserByPublicId(publicId);
+        return ResponseEntity.ok(UserResponseDto.from(user));
     }
 
-
-
     /**
-     * Update user - Admin only
+     * Update user by UUIDv7 {@code publicId} using narrow {@link AdminUserUpdateDto} (Admin only).
      */
-    @PutMapping("/users/{userId}")
+    @PutMapping("/users/{publicId}")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<UserResponseDto> updateUser(@PathVariable Long userId, @Valid @RequestBody User user) {
-        try {
-            User updatedUser = authService.updateUser(
-                userId,
-                user.getEmail(),
-                user.getFirstName(),
-                user.getLastName(),
-                user.getPhone(),
-                user.getAddress(),
-                user.getBirthDate(),
-                user.getRole()
-            );
-            
-            UserResponseDto response = new UserResponseDto(
-                updatedUser.getId(),
-                updatedUser.getFirstName(),
-                updatedUser.getLastName(),
-                updatedUser.getEmail(),
-                updatedUser.getPhone(),
-                updatedUser.getAddress(),
-                updatedUser.getBirthDate(),
-                updatedUser.getRole(),
-                updatedUser.getCreatedAt(),
-                updatedUser.getUpdatedAt()
-            );
-            return ResponseEntity.ok(response);
-        } catch (NotFoundException e) {
-            return ResponseEntity.notFound().build();
-        } catch (BusinessRuleException e) {
-            return ResponseEntity.badRequest().build();
-        }
+    public ResponseEntity<UserResponseDto> updateUser(
+            @PathVariable UUID publicId,
+            @Valid @RequestBody AdminUserUpdateDto request) {
+        User updatedUser = authService.updateUserByPublicId(
+            publicId,
+            request.getEmail(),
+            request.getFirstName(),
+            request.getLastName(),
+            request.getPhone(),
+            request.getAddress(),
+            request.getBirthDate(),
+            request.getRole(),
+            request.getEnabled()
+        );
+        return ResponseEntity.ok(UserResponseDto.from(updatedUser));
     }
 
     /**
-     * Delete user - Admin only
+     * Delete user by UUIDv7 {@code publicId} (Admin only).
      */
-    @DeleteMapping("/users/{userId}")
+    @DeleteMapping("/users/{publicId}")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<Void> deleteUser(@PathVariable Long userId) {
-        try {
-            authService.deleteUser(userId);
-            return ResponseEntity.noContent().build();
-        } catch (NotFoundException e) {
-            return ResponseEntity.notFound().build();
-        }
+    public ResponseEntity<Void> deleteUser(@PathVariable UUID publicId) {
+        authService.deleteUserByPublicId(publicId);
+        return ResponseEntity.noContent().build();
     }
 
-
     /**
-     * Logout user
+     * Logout user (stateless acknowledgement; full RP/back-channel logout lives in Next.js BFF).
      */
     @PostMapping("/logout")
+    @PreAuthorize("hasAnyRole('CLIENT', 'EMPLOYEE', 'ADMIN')")
     public ResponseEntity<Void> logout(@AuthenticationPrincipal UserPrincipal principal) {
         if (principal != null) {
             authService.logoutUser(principal.getEmail());
@@ -360,10 +214,8 @@ public class AuthController {
         return ResponseEntity.ok().build();
     }
 
-
-
     /**
-     * Health check endpoint
+     * Health check endpoint.
      */
     @GetMapping("/health")
     public ResponseEntity<String> health() {

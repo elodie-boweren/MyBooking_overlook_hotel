@@ -546,16 +546,21 @@ class EventServiceTest {
     @Test
     void createEventBookingAsDto_WithinRemainingCapacity_ShouldSucceed() {
         // Given
+        java.util.UUID eventPublicId = java.util.UUID.randomUUID();
+        java.util.UUID bookingPublicId = java.util.UUID.randomUUID();
+        testEvent.setPublicId(eventPublicId);
+
         EventBookingCreateRequestDto request = new EventBookingCreateRequestDto();
-        request.setEventId(1L);
+        request.setEventPublicId(eventPublicId);
         request.setNumberOfParticipants(5);
 
-        when(eventRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(testEvent));
+        when(eventRepository.findByPublicIdForUpdate(eventPublicId)).thenReturn(Optional.of(testEvent));
         when(userRepository.findById(1L)).thenReturn(Optional.of(testUser));
         when(eventBookingRepository.countConfirmedParticipantsByEventId(1L)).thenReturn(10); // 10 booked out of 20
         when(eventBookingRepository.save(any(EventBooking.class))).thenAnswer(invocation -> {
             EventBooking b = invocation.getArgument(0);
             b.setId(100L);
+            b.setPublicId(bookingPublicId);
             return b;
         });
 
@@ -564,10 +569,10 @@ class EventServiceTest {
 
         // Then
         assertThat(response).isNotNull();
-        assertThat(response.getId()).isEqualTo(100L);
+        assertThat(response.getPublicId()).isEqualTo(bookingPublicId);
         assertThat(response.getStatus()).isEqualTo(EventBookingStatus.CONFIRMED);
 
-        verify(eventRepository).findByIdForUpdate(1L);
+        verify(eventRepository).findByPublicIdForUpdate(eventPublicId);
         verify(eventBookingRepository).countConfirmedParticipantsByEventId(1L);
         verify(eventBookingRepository).save(any(EventBooking.class));
     }
@@ -575,11 +580,14 @@ class EventServiceTest {
     @Test
     void createEventBookingAsDto_ExceedingRemainingCapacity_ShouldThrowBusinessRuleException() {
         // Given
+        java.util.UUID eventPublicId = java.util.UUID.randomUUID();
+        testEvent.setPublicId(eventPublicId);
+
         EventBookingCreateRequestDto request = new EventBookingCreateRequestDto();
-        request.setEventId(1L);
+        request.setEventPublicId(eventPublicId);
         request.setNumberOfParticipants(15); // Requests 15, but 10 are already booked out of 20 capacity
 
-        when(eventRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(testEvent));
+        when(eventRepository.findByPublicIdForUpdate(eventPublicId)).thenReturn(Optional.of(testEvent));
         when(userRepository.findById(1L)).thenReturn(Optional.of(testUser));
         when(eventBookingRepository.countConfirmedParticipantsByEventId(1L)).thenReturn(10);
 
@@ -588,7 +596,7 @@ class EventServiceTest {
             .isInstanceOf(BusinessRuleException.class)
             .hasMessageContaining("Event capacity exceeded");
 
-        verify(eventRepository).findByIdForUpdate(1L);
+        verify(eventRepository).findByPublicIdForUpdate(eventPublicId);
         verify(eventBookingRepository).countConfirmedParticipantsByEventId(1L);
         verify(eventBookingRepository, never()).save(any());
     }
@@ -596,24 +604,26 @@ class EventServiceTest {
     @Test
     void createEventBookingAsDto_ForPastEvent_ShouldThrowBusinessRuleException() {
         // Given
+        java.util.UUID pastEventPublicId = java.util.UUID.randomUUID();
         Event pastEvent = new Event();
         pastEvent.setId(2L);
+        pastEvent.setPublicId(pastEventPublicId);
         pastEvent.setCapacity(20);
         pastEvent.setStartAt(LocalDateTime.now().minusDays(1)); // Yesterday
         pastEvent.setEndAt(LocalDateTime.now().minusDays(1).plusHours(2));
 
         EventBookingCreateRequestDto request = new EventBookingCreateRequestDto();
-        request.setEventId(2L);
+        request.setEventPublicId(pastEventPublicId);
         request.setNumberOfParticipants(2);
 
-        when(eventRepository.findByIdForUpdate(2L)).thenReturn(Optional.of(pastEvent));
+        when(eventRepository.findByPublicIdForUpdate(pastEventPublicId)).thenReturn(Optional.of(pastEvent));
 
         // When & Then
         assertThatThrownBy(() -> eventService.createEventBookingAsDto(request, 1L))
             .isInstanceOf(BusinessRuleException.class)
             .hasMessageContaining("Cannot book an event that has already started or taken place");
 
-        verify(eventRepository).findByIdForUpdate(2L);
+        verify(eventRepository).findByPublicIdForUpdate(pastEventPublicId);
         verify(eventBookingRepository, never()).save(any());
     }
 
@@ -682,38 +692,38 @@ class EventServiceTest {
     }
 
     @Test
-    void createEventBookingAsDto_WithOtherUsersReservation_ShouldThrowBusinessRuleException() {
+    void createEventBookingAsDto_WithOtherUsersReservation_ShouldThrowAntiOracleNotFound() {
+        java.util.UUID eventPublicId = java.util.UUID.randomUUID();
+        java.util.UUID otherResPublicId = java.util.UUID.randomUUID();
+        testEvent.setPublicId(eventPublicId);
+
         EventBookingCreateRequestDto request = new EventBookingCreateRequestDto();
-        request.setEventId(1L);
-        request.setReservationId(99L);
+        request.setEventPublicId(eventPublicId);
+        request.setReservationPublicId(otherResPublicId);
         request.setNumberOfParticipants(1);
 
-        User otherUser = new User();
-        otherUser.setId(999L);
-        com.MyBooking.reservation.domain.Reservation otherReservation = new com.MyBooking.reservation.domain.Reservation();
-        otherReservation.setId(99L);
-        otherReservation.setClient(otherUser);
-        otherReservation.setStatus(com.MyBooking.reservation.domain.ReservationStatus.CONFIRMED);
-
-        when(eventRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(testEvent));
+        when(eventRepository.findByPublicIdForUpdate(eventPublicId)).thenReturn(Optional.of(testEvent));
         when(userRepository.findById(1L)).thenReturn(Optional.of(testUser));
-        when(reservationRepository.findById(99L)).thenReturn(Optional.of(otherReservation));
+        when(reservationRepository.findByPublicIdAndClientId(otherResPublicId, 1L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> eventService.createEventBookingAsDto(request, 1L))
-            .isInstanceOf(BusinessRuleException.class)
-            .hasMessageContaining("Reservation does not belong to the user");
+            .isInstanceOf(NotFoundException.class)
+            .hasMessageContaining("Resource not found");
     }
 
     @Test
     void createEventBookingAsDto_ForSubHourEvent_ShouldSetMinimumOneDurationHour() {
+        java.util.UUID eventPublicId = java.util.UUID.randomUUID();
+        testEvent.setPublicId(eventPublicId);
+
         EventBookingCreateRequestDto request = new EventBookingCreateRequestDto();
-        request.setEventId(1L);
+        request.setEventPublicId(eventPublicId);
         request.setNumberOfParticipants(1);
 
         testEvent.setStartAt(LocalDateTime.now().plusDays(1));
         testEvent.setEndAt(testEvent.getStartAt().plusMinutes(30));
 
-        when(eventRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(testEvent));
+        when(eventRepository.findByPublicIdForUpdate(eventPublicId)).thenReturn(Optional.of(testEvent));
         when(userRepository.findById(1L)).thenReturn(Optional.of(testUser));
         when(eventBookingRepository.countConfirmedParticipantsByEventId(1L)).thenReturn(0);
         when(eventBookingRepository.save(any(EventBooking.class))).thenAnswer(inv -> inv.getArgument(0));

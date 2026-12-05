@@ -8,6 +8,7 @@ import com.MyBooking.installation.dto.InstallationResponseDto;
 import com.MyBooking.installation.repository.InstallationRepository;
 import com.MyBooking.common.exception.BusinessRuleException;
 import com.MyBooking.common.exception.NotFoundException;
+import com.MyBooking.common.security.HotelSecurityEvaluator;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -18,6 +19,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Service
@@ -105,7 +107,13 @@ public class InstallationService {
     @Transactional(readOnly = true)
     public InstallationResponseDto getInstallationByIdForApi(Long installationId) {
         return installationRepository.findByIdAsProjection(installationId)
-                .orElseThrow(() -> new NotFoundException("Installation not found with ID: " + installationId));
+                .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+    }
+
+    @Transactional(readOnly = true)
+    public InstallationResponseDto getInstallationByPublicIdForApi(UUID installationPublicId) {
+        return installationRepository.findByPublicIdAsProjection(installationPublicId)
+                .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
     }
 
     @Transactional(readOnly = true)
@@ -119,18 +127,7 @@ public class InstallationService {
     }
 
     public InstallationResponseDto convertToResponseDto(Installation installation) {
-        return new InstallationResponseDto(
-            installation.getId(),
-            installation.getName(),
-            installation.getDescription(),
-            installation.getInstallationType(),
-            installation.getCapacity(),
-            installation.getHourlyRate(),
-            installation.getCurrency(),
-            installation.getEquipment(),
-            installation.getCreatedAt(),
-            installation.getUpdatedAt()
-        );
+        return InstallationResponseDto.from(installation);
     }
 
     // ==================== AVAILABILITY & CAPACITY MANAGEMENT ====================

@@ -1,34 +1,79 @@
-package com.MyBooking.common.security; 
+package com.MyBooking.common.security;
 
+import com.MyBooking.auth.repository.UserRepository;
+import com.MyBooking.auth.service.IdentityProvisioningService;
+import com.MyBooking.employee.repository.EmployeeRepository;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.context.annotation.Bean; 
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ProblemDetail;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
-import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2TokenValidator;
+import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtIssuerValidator;
+import org.springframework.security.oauth2.jwt.JwtTimestampValidator;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
-import org.springframework.security.oauth2.server.resource.web.BearerTokenAuthenticationEntryPoint;
-import org.springframework.security.oauth2.server.resource.web.access.BearerTokenAccessDeniedHandler;
+import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.AccessDeniedHandler;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
+import org.springframework.util.StringUtils;
+import org.springframework.web.client.RestTemplate;
+import org.springframework.web.filter.OncePerRequestFilter;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
 
-import javax.crypto.spec.SecretKeySpec;
-import java.nio.charset.StandardCharsets;
+import java.io.IOException;
+import java.net.URI;
+import java.time.Duration;
 
+/**
+ * IDP-T06 (ADR-0016, ADR-0003, SEC-STD-001 §2.2/§2.5/§4.2):
+ * Stateless Spring Security 6 OAuth2 Resource Server enforcing asymmetric RS256-only
+ * JWKS signature verification, canonical iss/aud/azp/exp/nbf/iat validation,
+ * bounded JWKS HTTP timeouts (1,500ms connect / 2,000ms read), and RFC 9457
+ * Problem Details JSON error responses.
+ */
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity(prePostEnabled = true)
 public class SecurityConfig {
 
+    public static final Duration MAX_CLOCK_SKEW = Duration.ofSeconds(30);
+    public static final int JWKS_CONNECT_TIMEOUT_MS = 1_500;
+    public static final int JWKS_READ_TIMEOUT_MS = 2_000;
+
     @Bean
-    public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain filterChain(
+            HttpSecurity http,
+            JwtAuthenticationConverter jwtAuthenticationConverter,
+            ObjectProvider<ObjectMapper> objectMapperProvider
+    ) throws Exception {
+        ObjectMapper objectMapper = objectMapperProvider.getIfAvailable(ObjectMapper::new);
+        AuthenticationEntryPoint entryPoint = problemDetailsAuthenticationEntryPoint(objectMapper);
+        AccessDeniedHandler accessDeniedHandler = problemDetailsAccessDeniedHandler(objectMapper);
+
         http
             .csrf(csrf -> csrf.disable())
             .cors(cors -> {})
             .authorizeHttpRequests(auth -> auth
-                .requestMatchers("/api/auth/**").permitAll()
+                .requestMatchers("/api/auth/health").permitAll()
                 .requestMatchers("/api/rooms/**").permitAll()
                 .requestMatchers("/api/events/**").permitAll()
                 .requestMatchers("/api/announcements/**").permitAll()
@@ -36,28 +81,157 @@ public class SecurityConfig {
                 .anyRequest().authenticated()
             )
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+            .addFilterBefore(identityAccessDeniedFilter(accessDeniedHandler), BearerTokenAuthenticationFilter.class)
             .oauth2ResourceServer(oauth2 -> oauth2
-                .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter()))
-                .authenticationEntryPoint(new BearerTokenAuthenticationEntryPoint())
-                .accessDeniedHandler(new BearerTokenAccessDeniedHandler())
+                .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter))
+                .authenticationEntryPoint(entryPoint)
+                .accessDeniedHandler(accessDeniedHandler)
+            )
+            .exceptionHandling(ex -> ex
+                .authenticationEntryPoint(entryPoint)
+                .accessDeniedHandler(accessDeniedHandler)
             );
-        
+
         return http.build();
     }
 
-    @Bean
-    public JwtAuthenticationConverter jwtAuthenticationConverter() {
-        return new JwtAuthenticationConverter();
+    /**
+     * Translates {@link AccessDeniedException} (including {@link AccountLinkConflictException},
+     * {@code ACCOUNT_DISABLED}, {@code EMPLOYEE_INACTIVE}, and {@code JIT_PROVISIONING_DENIED})
+     * raised during JWT-to-UserPrincipal conversion inside {@link BearerTokenAuthenticationFilter}
+     * directly into our RFC 9457 {@code 403 Forbidden} Problem Details response.
+     */
+    private OncePerRequestFilter identityAccessDeniedFilter(AccessDeniedHandler accessDeniedHandler) {
+        return new OncePerRequestFilter() {
+            @Override
+            protected void doFilterInternal(
+                    HttpServletRequest request,
+                    HttpServletResponse response,
+                    FilterChain filterChain
+            ) throws ServletException, IOException {
+                try {
+                    filterChain.doFilter(request, response);
+                } catch (AccessDeniedException ex) {
+                    accessDeniedHandler.handle(request, response, ex);
+                }
+            }
+        };
     }
 
     @Bean
-    public JwtDecoder jwtDecoder(@Value("${jwt.secret:}") String secret) {
-        if (secret == null || secret.trim().isEmpty() || secret.getBytes(StandardCharsets.UTF_8).length < 32) {
-            throw new IllegalStateException("JWT_SECRET must be configured and be at least 256 bits (32 bytes)");
+    public JwtAuthenticationConverter jwtAuthenticationConverter(
+            UserRepository userRepository,
+            EmployeeRepository employeeRepository,
+            IdentityProvisioningService identityProvisioningService,
+            TenantContextResolver tenantContextResolver
+    ) {
+        return new JwtAuthenticationConverter(
+                userRepository,
+                employeeRepository,
+                identityProvisioningService,
+                tenantContextResolver
+        );
+    }
+
+    /**
+     * Builds the canonical RS256-only JWKS {@link JwtDecoder} backed by bounded HTTP timeouts
+     * and the full 5-layer {@link DelegatingOAuth2TokenValidator} pipeline.
+     */
+    @Bean
+    public JwtDecoder jwtDecoder(
+            @Value("${spring.security.oauth2.resourceserver.jwt.issuer-uri:}") String issuerUri,
+            @Value("${spring.security.oauth2.resourceserver.jwt.jwk-set-uri:}") String jwkSetUri,
+            @Value("${app.security.jwt.expected-audience:mybooking-api}") String expectedAudience,
+            @Value("${app.security.jwt.expected-azp:mybooking-bff}") String expectedAzp
+    ) {
+        if (!StringUtils.hasText(issuerUri)) {
+            throw new IllegalStateException(
+                    "APP_SECURITY_ISSUER_URI (spring.security.oauth2.resourceserver.jwt.issuer-uri) must be configured");
         }
-        SecretKeySpec secretKey = new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256");
-        return NimbusJwtDecoder.withSecretKey(secretKey)
-            .macAlgorithm(MacAlgorithm.HS256)
-            .build();
+        if (!StringUtils.hasText(jwkSetUri)) {
+            throw new IllegalStateException(
+                    "APP_SECURITY_JWK_SET_URI (spring.security.oauth2.resourceserver.jwt.jwk-set-uri) must be configured");
+        }
+
+        SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
+        requestFactory.setConnectTimeout(JWKS_CONNECT_TIMEOUT_MS);
+        requestFactory.setReadTimeout(JWKS_READ_TIMEOUT_MS);
+        RestTemplate jwksRestTemplate = new RestTemplate(requestFactory);
+
+        NimbusJwtDecoder jwtDecoder = NimbusJwtDecoder.withJwkSetUri(jwkSetUri.trim())
+                .jwsAlgorithm(SignatureAlgorithm.RS256)
+                .restOperations(jwksRestTemplate)
+                .build();
+
+        jwtDecoder.setJwtValidator(buildTokenValidator(issuerUri.trim(), expectedAudience, expectedAzp));
+        return jwtDecoder;
+    }
+
+    /**
+     * Shared production validator pipeline (also reused by {@code TestSecurityConfig} in src/test/java
+     * so unit/integration tests execute the exact same iss/aud/azp/exp/nbf/iat/type checks).
+     */
+    public static OAuth2TokenValidator<Jwt> buildTokenValidator(
+            String issuerUri,
+            String expectedAudience,
+            String expectedAzp
+    ) {
+        return new DelegatingOAuth2TokenValidator<>(
+                new JwtIssuerValidator(issuerUri),
+                new JwtTimestampValidator(MAX_CLOCK_SKEW),
+                new AudienceValidator(expectedAudience),
+                new AuthorizedPartyAndTypeValidator(expectedAzp, MAX_CLOCK_SKEW)
+        );
+    }
+
+    private AuthenticationEntryPoint problemDetailsAuthenticationEntryPoint(ObjectMapper objectMapper) {
+        return (HttpServletRequest request, HttpServletResponse response, AuthenticationException authException) -> {
+            String wwwAuth = "Bearer error=\"invalid_token\", error_description=\"Authentication required or bearer token invalid\"";
+            if (request.getHeader(HttpHeaders.AUTHORIZATION) == null) {
+                wwwAuth = "Bearer";
+            }
+            response.setHeader(HttpHeaders.WWW_AUTHENTICATE, wwwAuth);
+            writeProblemDetail(
+                    response,
+                    objectMapper,
+                    HttpStatus.UNAUTHORIZED,
+                    "Unauthorized",
+                    "Authentication is required or the provided bearer token is invalid",
+                    request.getRequestURI()
+            );
+        };
+    }
+
+    private AccessDeniedHandler problemDetailsAccessDeniedHandler(ObjectMapper objectMapper) {
+        return (HttpServletRequest request, HttpServletResponse response, AccessDeniedException accessDeniedException) -> {
+            response.setHeader(
+                    HttpHeaders.WWW_AUTHENTICATE,
+                    "Bearer error=\"insufficient_scope\", error_description=\"The request requires higher privileges\""
+            );
+            writeProblemDetail(
+                    response,
+                    objectMapper,
+                    HttpStatus.FORBIDDEN,
+                    "Forbidden",
+                    "You do not have permission to access this resource",
+                    request.getRequestURI()
+            );
+        };
+    }
+
+    private void writeProblemDetail(
+            HttpServletResponse response,
+            ObjectMapper objectMapper,
+            HttpStatus status,
+            String title,
+            String detail,
+            String instancePath
+    ) throws IOException {
+        response.setStatus(status.value());
+        response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
+        problem.setTitle(title);
+        problem.setInstance(URI.create(instancePath));
+        objectMapper.writeValue(response.getOutputStream(), problem);
     }
 }

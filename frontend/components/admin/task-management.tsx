@@ -29,7 +29,7 @@ import {
 import { adminTaskApi, adminEmployeesApi, AdminTask, CreateTaskRequest, UpdateTaskRequest, Employee } from "@/lib/api"
 
 interface TaskFormData {
-  userId: number
+  userId: string
   title: string
   description: string
   priority: "LOW" | "MEDIUM" | "HIGH"
@@ -54,7 +54,7 @@ export default function AdminTaskManagement() {
   const [searchTerm, setSearchTerm] = useState("")
   
   const [taskForm, setTaskForm] = useState<TaskFormData>({
-    userId: 0,
+    userId: "",
     title: "",
     description: "",
     priority: "MEDIUM"
@@ -120,7 +120,7 @@ export default function AdminTaskManagement() {
       setError(null)
       
       const request: CreateTaskRequest = {
-        employeeId: taskForm.userId,
+        employeePublicId: taskForm.userId,
         title: taskForm.title,
         description: taskForm.description,
         priority: taskForm.priority
@@ -129,7 +129,7 @@ export default function AdminTaskManagement() {
       await adminTaskApi.createTask(request)
       
       // Reset form and close dialog
-      setTaskForm({ userId: 0, title: "", description: "", priority: "MEDIUM" })
+      setTaskForm({ userId: "", title: "", description: "", priority: "MEDIUM" })
       setShowCreateDialog(false)
       
       // Refresh tasks list
@@ -156,11 +156,11 @@ export default function AdminTaskManagement() {
         note: updateForm.note.trim() || undefined
       }
       
-      await adminTaskApi.updateTask(selectedTask.id, request)
+      await adminTaskApi.updateTask(selectedTask.publicId, request)
       
       // Update local state
       setTasks(prev => prev.map(task => 
-        task.id === selectedTask.id 
+        task.publicId === selectedTask.publicId 
           ? { ...task, status: updateForm.status, note: updateForm.note.trim() || task.note }
           : task
       ))
@@ -451,16 +451,16 @@ export default function AdminTaskManagement() {
               <select
                 id="userId"
                 value={taskForm.userId}
-                onChange={(e) => setTaskForm(prev => ({ ...prev, userId: parseInt(e.target.value) }))}
+                onChange={(e) => setTaskForm(prev => ({ ...prev, userId: e.target.value }))}
                 className="w-full px-3 py-2 border border-gray-300 rounded-md"
                 required
                 disabled={isLoadingEmployees}
               >
-                <option value={0}>
+                <option value="">
                   {isLoadingEmployees ? 'Loading employees...' : 'Select an employee'}
                 </option>
                 {employees.map(employee => (
-                  <option key={employee.userId} value={employee.userId}>
+                  <option key={employee.employeePublicId} value={employee.employeePublicId}>
                     {employee.firstName} {employee.lastName} ({employee.email})
                   </option>
                 ))}

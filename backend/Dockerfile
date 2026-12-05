@@ -1,0 +1,36 @@
+# ==============================================================================
+# MyBooking Spring Boot Resource Server — Multi-Stage Production Dockerfile
+# Pinned Multi-Arch Temurin 17 (amd64 + arm64) | Non-Root User (CICD-010)
+# Build context: repository root (docker build -f backend/Dockerfile .)
+# ==============================================================================
+FROM eclipse-temurin:17.0.14_7-jdk-jammy AS builder
+
+WORKDIR /workspace
+
+COPY mvnw pom.xml ./
+COPY .mvn .mvn
+COPY backend/pom.xml backend/pom.xml
+RUN chmod +x ./mvnw && ./mvnw -B -pl backend dependency:go-offline
+
+COPY backend/src backend/src
+RUN ./mvnw -B -pl backend -DskipTests package
+
+FROM eclipse-temurin:17.0.14_7-jre-jammy AS runtime
+
+WORKDIR /app
+
+RUN apt-get update \
+  && apt-get upgrade -y --no-install-recommends \
+  && rm -rf /var/lib/apt/lists/* \
+  && groupadd --system appgroup && useradd --system --gid appgroup --no-create-home appuser
+
+COPY --from=builder --chown=appuser:appgroup /workspace/backend/target/hotel-management-*.jar /app/app.jar
+
+USER appuser
+
+EXPOSE 8080
+
+HEALTHCHECK --interval=10s --timeout=5s --start-period=25s --retries=12 \
+  CMD curl -sS --max-time 3 -o /dev/null -w "%{http_code}" http://127.0.0.1:8080/api/auth/me | grep -qE "^(200|401)$"
+
+ENTRYPOINT ["java", "-XX:+UseContainerSupport", "-XX:MaxRAMPercentage=75.0", "-jar", "/app/app.jar"]

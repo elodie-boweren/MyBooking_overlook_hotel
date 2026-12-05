@@ -22,8 +22,6 @@ import {
 import { COMPONENT_TEMPLATES } from '@/lib/style-constants'
 import { apiClient, API_ENDPOINTS, Room, CreateRoomRequest, AddRoomPhotoRequest } from '@/lib/api'
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8080/api"
-
 export function RoomManagement() {
   const [rooms, setRooms] = useState<Room[]>([])
   const [loading, setLoading] = useState(true)
@@ -97,14 +95,14 @@ export function RoomManagement() {
   }
 
   // Helper function to add room photo
-  const addRoomPhoto = async (roomId: number, roomType: string): Promise<void> => {
+  const addRoomPhoto = async (roomPublicId: string, roomType: string): Promise<void> => {
     try {
       const photoData: AddRoomPhotoRequest = {
         photoUrl: getPlaceholderImage(roomType),
         caption: `${roomType} room - Auto-generated placeholder image`,
         isPrimary: true
       }
-      await apiClient.post(API_ENDPOINTS.ROOM_PHOTOS.ADD(roomId.toString()), photoData)
+      await apiClient.post(API_ENDPOINTS.ROOM_PHOTOS.ADD(roomPublicId), photoData)
     } catch (error) {
       console.error('Failed to add room photo:', error)
       // Don't throw error - room creation should succeed even if photo fails
@@ -121,49 +119,7 @@ export function RoomManagement() {
       setRooms(Array.isArray(roomsData) ? roomsData : [])
     } catch (error) {
       console.error('Failed to fetch rooms:', error)
-      // Fallback to mock data if API fails
-      const mockRooms: Room[] = [
-        {
-          id: 1,
-          number: '101',
-          roomType: 'SINGLE',
-          capacity: 1,
-          price: 120,
-          currency: 'USD',
-          status: 'AVAILABLE',
-          description: 'Comfortable single room with city view',
-          equipment: 'WiFi, TV, Mini-bar',
-          createdAt: '2024-01-01T00:00:00Z',
-          updatedAt: '2024-01-01T00:00:00Z'
-        },
-        {
-          id: 2,
-          number: '102',
-          roomType: 'DOUBLE',
-          capacity: 2,
-          price: 180,
-          currency: 'USD',
-          status: 'OCCUPIED',
-          description: 'Spacious double room with balcony',
-          equipment: 'WiFi, TV, Mini-bar, Balcony',
-          createdAt: '2024-01-01T00:00:00Z',
-          updatedAt: '2024-01-01T00:00:00Z'
-        },
-        {
-          id: 3,
-          number: '201',
-          roomType: 'DELUXE',
-          capacity: 2,
-          price: 250,
-          currency: 'USD',
-          status: 'OUT_OF_SERVICE',
-          description: 'Luxurious deluxe suite',
-          equipment: 'WiFi, TV, Mini-bar, Jacuzzi, Balcony',
-          createdAt: '2024-01-01T00:00:00Z',
-          updatedAt: '2024-01-01T00:00:00Z'
-        }
-      ]
-      setRooms(mockRooms)
+      setRooms([])
     } finally {
       setLoading(false)
     }
@@ -218,8 +174,8 @@ export function RoomManagement() {
     }
   }
 
-  const handleEditRoom = (roomId: number) => {
-    const room = rooms.find(r => r.id === roomId)
+  const handleEditRoom = (roomPublicId: string) => {
+    const room = rooms.find(r => r.publicId === roomPublicId)
     if (room) {
       setEditFormData({
         number: room.number,
@@ -234,8 +190,8 @@ export function RoomManagement() {
     }
   }
 
-  const handleDeleteRoom = async (roomId: number) => {
-    const room = rooms.find(r => r.id === roomId)
+  const handleDeleteRoom = async (roomPublicId: string) => {
+    const room = rooms.find(r => r.publicId === roomPublicId)
     if (!room) return
 
     const confirmMessage = `Are you sure you want to delete Room ${room.number}?\n\nThis will mark the room as "Out of Service" and it will no longer be available for bookings.`
@@ -245,24 +201,8 @@ export function RoomManagement() {
     }
 
     try {
-      // Make DELETE request with proper error handling
-      const response = await fetch(`${API_BASE_URL}/rooms/${roomId}`, {
-        method: 'DELETE',
-        headers: {
-          'Authorization': `Bearer ${localStorage.getItem('token')}`,
-          'Content-Type': 'application/json',
-        },
-      })
-
-      if (!response.ok) {
-        const errorText = await response.text()
-        throw new Error(`HTTP ${response.status}: ${errorText}`)
-      }
-      
-      // Show success message
+      await apiClient.delete(API_ENDPOINTS.ADMIN_ROOMS.DELETE(roomPublicId))
       alert(`Room ${room.number} has been deleted successfully!`)
-      
-      // Refresh the room list
       fetchRooms()
     } catch (error: any) {
       console.error('Failed to delete room:', error)
@@ -271,8 +211,8 @@ export function RoomManagement() {
     }
   }
 
-  const handleRestoreRoom = async (roomId: number) => {
-    const room = rooms.find(r => r.id === roomId)
+  const handleRestoreRoom = async (roomPublicId: string) => {
+    const room = rooms.find(r => r.publicId === roomPublicId)
     if (!room) return
 
     const confirmMessage = `Are you sure you want to restore Room ${room.number}?\n\nThis will make the room available for bookings again.`
@@ -282,28 +222,19 @@ export function RoomManagement() {
     }
 
     try {
-      // Update room status to AVAILABLE
       const roomUpdateData = {
-        id: room.id,
         number: room.number,
         roomType: room.roomType,
         capacity: room.capacity,
         price: room.price,
         currency: room.currency,
-        status: 'AVAILABLE', // Restore to available
+        status: 'AVAILABLE',
         description: room.description,
         equipment: room.equipment,
-        createdAt: room.createdAt,
-        updatedAt: new Date().toISOString()
       }
 
-      // Update the room
-      await apiClient.put(API_ENDPOINTS.ADMIN_ROOMS.UPDATE(roomId.toString()), roomUpdateData)
-
-      // Show success message
+      await apiClient.put(API_ENDPOINTS.ADMIN_ROOMS.UPDATE(roomPublicId), roomUpdateData)
       alert(`Room ${room.number} has been restored successfully!`)
-      
-      // Refresh the room list
       fetchRooms()
     } catch (error: any) {
       console.error('Failed to restore room:', error)
@@ -323,7 +254,7 @@ export function RoomManagement() {
       const newRoom = await apiClient.post<Room>(API_ENDPOINTS.ADMIN_ROOMS.CREATE, formData)
       
       // Add placeholder image
-      await addRoomPhoto(newRoom.id, formData.roomType)
+      await addRoomPhoto(newRoom.publicId, formData.roomType)
       
       // Reset form and close modal
       setFormData({
@@ -385,7 +316,7 @@ export function RoomManagement() {
       }
 
       // Update the room
-      await apiClient.put(API_ENDPOINTS.ADMIN_ROOMS.UPDATE(selectedRoom.id.toString()), roomUpdateData)
+      await apiClient.put(API_ENDPOINTS.ADMIN_ROOMS.UPDATE(selectedRoom.publicId), roomUpdateData)
 
       // Reset form and close modal
       setEditFormData({
@@ -412,8 +343,8 @@ export function RoomManagement() {
     }
   }
 
-  const handleViewRoom = (roomId: number) => {
-    const room = rooms.find(r => r.id === roomId)
+  const handleViewRoom = (roomPublicId: string) => {
+    const room = rooms.find(r => r.publicId === roomPublicId)
     if (room) {
       setSelectedRoom(room)
       setCurrentImageIndex(0)
@@ -615,7 +546,7 @@ export function RoomManagement() {
                   variant="outline" 
                   size="sm" 
                   className="flex-1"
-                  onClick={() => handleViewRoom(room.id)}
+                  onClick={() => handleViewRoom(room.publicId)}
                 >
                   <Eye className="h-4 w-4 mr-2" />
                   View
@@ -625,7 +556,7 @@ export function RoomManagement() {
                     variant="outline" 
                     size="sm" 
                     className="flex-1 text-green-600 hover:text-green-700"
-                    onClick={() => handleRestoreRoom(room.id)}
+                    onClick={() => handleRestoreRoom(room.publicId)}
                   >
                     <AlertCircle className="h-4 w-4 mr-2" />
                     Restore
@@ -635,7 +566,7 @@ export function RoomManagement() {
                     variant="outline" 
                     size="sm" 
                     className="flex-1"
-                    onClick={() => handleEditRoom(room.id)}
+                    onClick={() => handleEditRoom(room.publicId)}
                   >
                     <Edit className="h-4 w-4 mr-2" />
                     Edit
@@ -646,7 +577,7 @@ export function RoomManagement() {
                     variant="outline"
                     size="sm" 
                     className="flex-1"
-                    onClick={() => handleDeleteRoom(room.id)}
+                    onClick={() => handleDeleteRoom(room.publicId)}
                   >
                     <Trash2 className="h-4 w-4 mr-2" />
                     Delete

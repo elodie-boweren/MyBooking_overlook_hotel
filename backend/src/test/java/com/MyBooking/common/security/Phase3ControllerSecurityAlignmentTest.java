@@ -26,6 +26,7 @@ import org.springframework.test.web.servlet.MvcResult;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -59,8 +60,8 @@ class Phase3ControllerSecurityAlignmentTest {
     }
 
     @Test
-    @DisplayName("P3-T12: Self-registration forces CLIENT role even when ADMIN is requested, and validates @Valid")
-    void register_ShouldForceClientRoleAndValidatePayload() throws Exception {
+    @DisplayName("IDP-T07: Legacy local self-registration (/api/auth/register) is permanently retired")
+    void register_ShouldBePermanentlyRetired() throws Exception {
         String email = "selfreg-" + UUID.randomUUID().toString().substring(0, 8) + "@example.com";
         String payload = """
                 {
@@ -75,20 +76,10 @@ class Phase3ControllerSecurityAlignmentTest {
                 }
                 """.formatted(email);
 
-        MvcResult result = mockMvc.perform(post("/api/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(payload))
-                .andExpect(status().isCreated())
-                .andReturn();
-
-        JsonNode json = objectMapper.readTree(result.getResponse().getContentAsString());
-        assertThat(json.get("role").asText()).isEqualTo("CLIENT");
-
-        // Invalid payload (missing/short password, invalid email) -> 400 Bad Request
         mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"not-an-email\",\"password\":\"123\"}"))
-                .andExpect(status().isBadRequest());
+                        .content(payload))
+                .andExpect(status().is4xxClientError());
     }
 
     @Test
@@ -105,16 +96,16 @@ class Phase3ControllerSecurityAlignmentTest {
         Authentication authA = authFor(clientA);
         Authentication authB = authFor(clientB);
 
-        // Client A cannot read Client B's loyalty account by accountId or userId
-        mockMvc.perform(get("/api/loyalty/account/" + accB.getId()).with(authentication(authA)))
-                .andExpect(status().isForbidden());
-        mockMvc.perform(get("/api/loyalty/account/user/" + clientB.getId()).with(authentication(authA)))
-                .andExpect(status().isForbidden());
+        // Client A cannot read Client B's loyalty account by accountPublicId or userPublicId (anti-oracle 404)
+        mockMvc.perform(get("/api/loyalty/account/" + accB.getPublicId()).with(authentication(authA)))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/loyalty/account/user/" + clientB.getPublicId()).with(authentication(authA)))
+                .andExpect(status().isNotFound());
 
         // Client B can read their own loyalty account
-        mockMvc.perform(get("/api/loyalty/account/" + accB.getId()).with(authentication(authB)))
+        mockMvc.perform(get("/api/loyalty/account/" + accB.getPublicId()).with(authentication(authB)))
                 .andExpect(status().isOk());
-        mockMvc.perform(get("/api/loyalty/account/user/" + clientB.getId()).with(authentication(authB)))
+        mockMvc.perform(get("/api/loyalty/account/user/" + clientB.getPublicId()).with(authentication(authB)))
                 .andExpect(status().isOk());
     }
 
@@ -139,7 +130,7 @@ class Phase3ControllerSecurityAlignmentTest {
         room.setStatus(RoomStatus.AVAILABLE);
         room = roomRepository.save(room);
 
-        mockMvc.perform(put("/api/rooms/employee/" + room.getId() + "/status")
+        mockMvc.perform(put("/api/rooms/employee/" + room.getPublicId() + "/status")
                         .with(authentication(authFor(employee)))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
@@ -168,20 +159,32 @@ class Phase3ControllerSecurityAlignmentTest {
                         .with(authentication(authFor(employee))))
                 .andExpect(status().isBadRequest());
 
-        mockMvc.perform(put("/api/employee/tasks/999999")
+        mockMvc.perform(put("/api/employee/tasks/" + UUID.randomUUID())
                         .with(authentication(authFor(employee)))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"status\":\"DONE\"}"))
                 .andExpect(status().isNotFound());
 
-        mockMvc.perform(post("/api/auth/register")
+        mockMvc.perform(put("/api/employee/tasks/" + UUID.randomUUID())
+                        .with(authentication(authFor(employee)))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{invalid-json"))
                 .andExpect(status().isBadRequest());
     }
 
     private Authentication authFor(User user) {
-        UserPrincipal principal = new UserPrincipal(user.getId(), user.getEmail(), user.getRole().name());
+        boolean activeStaff = user.getRole() == Role.EMPLOYEE;
+        Set<Long> properties = user.getRole() == Role.CLIENT ? Set.of() : Set.of(1L);
+        UserPrincipal principal = new UserPrincipal(
+                user.getId(),
+                user.getPublicId(),
+                user.getEmail(),
+                user.getRole(),
+                null,
+                activeStaff,
+                properties,
+                user.isEnabled()
+        );
         return new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities());
     }
 

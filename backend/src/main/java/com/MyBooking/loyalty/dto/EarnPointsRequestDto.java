@@ -1,17 +1,16 @@
 package com.MyBooking.loyalty.dto;
 
 import jakarta.validation.constraints.*;
-
 import java.math.BigDecimal;
+import java.util.UUID;
 
 /**
- * DTO for earning points requests (admin only)
+ * IDP-T09 (ADR-0021 / OWASP API3:2023): Narrow admin earn-points request DTO using UUIDv7.
  */
 public class EarnPointsRequestDto {
 
-    @NotNull(message = "User ID is required")
-    @Positive(message = "User ID must be positive")
-    private Long userId;
+    @NotNull(message = "User public ID is required")
+    private UUID userPublicId;
 
     @NotNull(message = "Amount is required")
     @DecimalMin(value = "0.01", message = "Amount must be at least 0.01")
@@ -22,59 +21,19 @@ public class EarnPointsRequestDto {
     @Size(max = 500, message = "Reason cannot exceed 500 characters")
     private String reason;
 
-    @Positive(message = "Reservation ID must be positive")
-    private Long reservationId;
+    private UUID reservationPublicId;
 
-    // Constructors
     public EarnPointsRequestDto() {}
 
-    public EarnPointsRequestDto(Long userId, BigDecimal amount, String reason, Long reservationId) {
-        this.userId = userId;
-        this.amount = amount;
-        this.reason = reason;
-        this.reservationId = reservationId;
-    }
+    public UUID getUserPublicId() { return userPublicId; }
+    public void setUserPublicId(UUID userPublicId) { this.userPublicId = userPublicId; }
 
-    // Getters and Setters
-    public Long getUserId() {
-        return userId;
-    }
+    public BigDecimal getAmount() { return amount; }
+    public void setAmount(BigDecimal amount) { this.amount = amount; }
 
-    public void setUserId(Long userId) {
-        this.userId = userId;
-    }
+    public String getReason() { return reason; }
+    public void setReason(String reason) { this.reason = reason; }
 
-    public BigDecimal getAmount() {
-        return amount;
-    }
-
-    public void setAmount(BigDecimal amount) {
-        this.amount = amount;
-    }
-
-    public String getReason() {
-        return reason;
-    }
-
-    public void setReason(String reason) {
-        this.reason = reason;
-    }
-
-    public Long getReservationId() {
-        return reservationId;
-    }
-
-    public void setReservationId(Long reservationId) {
-        this.reservationId = reservationId;
-    }
-
-    @Override
-    public String toString() {
-        return "EarnPointsRequestDto{" +
-                "userId=" + userId +
-                ", amount=" + amount +
-                ", reason='" + reason + '\'' +
-                ", reservationId=" + reservationId +
-                '}';
-    }
+    public UUID getReservationPublicId() { return reservationPublicId; }
+    public void setReservationPublicId(UUID reservationPublicId) { this.reservationPublicId = reservationPublicId; }
 }

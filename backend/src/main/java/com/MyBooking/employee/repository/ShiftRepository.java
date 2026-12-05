@@ -12,11 +12,20 @@ import org.springframework.stereotype.Repository;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 @Repository
 public interface ShiftRepository extends JpaRepository<Shift, Long> {
     
     // ==================== BASIC QUERIES ====================
+
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"employee"})
+    Optional<Shift> findByPublicId(UUID publicId);
+
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"employee"})
+    Optional<Shift> findByPublicIdAndEmployeeId(UUID publicId, Long employeeId);
+
+    boolean existsByPublicId(UUID publicId);
     
     Optional<Shift> findByEmployee(User employee);
     List<Shift> findByEmployeeId(Long employeeId);

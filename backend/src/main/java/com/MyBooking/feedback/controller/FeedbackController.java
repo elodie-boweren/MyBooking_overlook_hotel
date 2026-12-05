@@ -1,7 +1,10 @@
 package com.MyBooking.feedback.controller;
 
 import com.MyBooking.common.security.UserPrincipal;
-import com.MyBooking.feedback.dto.*;
+import com.MyBooking.feedback.dto.CreateFeedbackRequestDto;
+import com.MyBooking.feedback.dto.FeedbackResponseDto;
+import com.MyBooking.feedback.dto.FeedbackSearchCriteriaDto;
+import com.MyBooking.feedback.dto.UpdateFeedbackRequestDto;
 import com.MyBooking.feedback.service.FeedbackService;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -13,8 +16,12 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.UUID;
+
 /**
- * Controller for feedback management (Client access)
+ * IDP-T08 (ADR-0021 / T-06 / T-07 / milestone-idp-architecture.md §8.2):
+ * Controller for client feedback operations using RFC 9562 UUIDv7 identifiers,
+ * ownership-scoped anti-oracle 404 responses, and minimal author exposure on public listings.
  */
 @RestController
 @RequestMapping("/api/feedback")
@@ -27,102 +34,68 @@ public class FeedbackController {
         this.feedbackService = feedbackService;
     }
 
-    // ==================== CLIENT FEEDBACK ENDPOINTS ====================
-
-    /**
-     * Create new feedback for a reservation
-     */
     @PostMapping
     @PreAuthorize("hasRole('CLIENT')")
     public ResponseEntity<FeedbackResponseDto> createFeedback(
             @AuthenticationPrincipal UserPrincipal principal,
             @Valid @RequestBody CreateFeedbackRequestDto request) {
-        
-        Long userId = principal.getId();
-        FeedbackResponseDto response = feedbackService.createFeedbackAsDto(
-            userId, request.getReservationId(), request.getRating(), request.getComment());
-        
+        FeedbackResponseDto response = feedbackService.createFeedbackByReservationPublicIdAsDto(
+            principal.getId(), request.getReservationPublicId(), request.getRating(), request.getComment());
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
-    /**
-     * Get feedback by ID
-     */
-    @GetMapping("/{id}")
-    @PreAuthorize("hasRole('CLIENT') or hasRole('EMPLOYEE') or hasRole('ADMIN')")
-    public ResponseEntity<FeedbackResponseDto> getFeedbackById(@PathVariable Long id) {
-        FeedbackResponseDto response = feedbackService.getFeedbackByIdAsDto(id);
+    @GetMapping("/{feedbackPublicId}")
+    @PreAuthorize("hasAnyRole('CLIENT', 'EMPLOYEE', 'ADMIN')")
+    public ResponseEntity<FeedbackResponseDto> getFeedbackByPublicId(@PathVariable UUID feedbackPublicId) {
+        FeedbackResponseDto response = feedbackService.getFeedbackByPublicIdAsDto(feedbackPublicId, false);
         return ResponseEntity.ok(response);
     }
 
-    /**
-     * Update feedback (only by the user who created it)
-     */
-    @PutMapping("/{id}")
+    @PutMapping("/{feedbackPublicId}")
     @PreAuthorize("hasRole('CLIENT')")
     public ResponseEntity<FeedbackResponseDto> updateFeedback(
             @AuthenticationPrincipal UserPrincipal principal,
-            @PathVariable Long id,
+            @PathVariable UUID feedbackPublicId,
             @Valid @RequestBody UpdateFeedbackRequestDto request) {
-        
-        Long userId = principal.getId();
-        FeedbackResponseDto response = feedbackService.updateFeedbackAsDto(
-            id, userId, request.getRating(), request.getComment());
-        
+        FeedbackResponseDto response = feedbackService.updateFeedbackByPublicIdAsDto(
+            feedbackPublicId, principal.getId(), request.getRating(), request.getComment(), false);
         return ResponseEntity.ok(response);
     }
 
-    /**
-     * Delete feedback (only by the user who created it)
-     */
-    @DeleteMapping("/{id}")
+    @DeleteMapping("/{feedbackPublicId}")
     @PreAuthorize("hasRole('CLIENT')")
     public ResponseEntity<Void> deleteFeedback(
             @AuthenticationPrincipal UserPrincipal principal,
-            @PathVariable Long id) {
-        
-        Long userId = principal.getId();
-        feedbackService.deleteFeedback(id, userId);
+            @PathVariable UUID feedbackPublicId) {
+        feedbackService.deleteFeedbackByPublicId(feedbackPublicId, principal.getId());
         return ResponseEntity.noContent().build();
     }
 
-    /**
-     * Get my feedbacks (paginated)
-     */
     @GetMapping("/my")
     @PreAuthorize("hasRole('CLIENT')")
     public ResponseEntity<Page<FeedbackResponseDto>> getMyFeedbacks(
             @AuthenticationPrincipal UserPrincipal principal,
             Pageable pageable) {
-        
-        Long userId = principal.getId();
-        Page<FeedbackResponseDto> response = feedbackService.getFeedbacksByUserIdAsDto(userId, pageable);
+        Page<FeedbackResponseDto> response = feedbackService.getFeedbacksByUserIdAsDto(principal.getId(), pageable, false);
         return ResponseEntity.ok(response);
     }
 
-    /**
-     * Get feedbacks for a specific reservation
-     */
-    @GetMapping("/reservation/{reservationId}")
-    @PreAuthorize("hasRole('CLIENT') or hasRole('EMPLOYEE') or hasRole('ADMIN')")
+    @GetMapping("/reservation/{reservationPublicId}")
+    @PreAuthorize("hasAnyRole('CLIENT', 'EMPLOYEE', 'ADMIN')")
     public ResponseEntity<Page<FeedbackResponseDto>> getFeedbacksByReservation(
-            @PathVariable Long reservationId,
+            @PathVariable UUID reservationPublicId,
             Pageable pageable) {
-        
-        Page<FeedbackResponseDto> response = feedbackService.getFeedbacksByReservationIdAsDto(reservationId, pageable);
+        Page<FeedbackResponseDto> response = feedbackService.getFeedbacksByReservationPublicIdAsDto(
+            reservationPublicId, pageable, false);
         return ResponseEntity.ok(response);
     }
 
-    /**
-     * Search feedbacks with criteria
-     */
     @GetMapping("/search")
-    @PreAuthorize("hasRole('CLIENT') or hasRole('EMPLOYEE') or hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('CLIENT', 'EMPLOYEE', 'ADMIN')")
     public ResponseEntity<Page<FeedbackResponseDto>> searchFeedbacks(
             @ModelAttribute FeedbackSearchCriteriaDto criteria,
             Pageable pageable) {
-        
-        Page<FeedbackResponseDto> response = feedbackService.searchFeedbacksAsDto(criteria, pageable);
+        Page<FeedbackResponseDto> response = feedbackService.searchFeedbacksAsDto(criteria, pageable, false);
         return ResponseEntity.ok(response);
     }
 }

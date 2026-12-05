@@ -13,13 +13,23 @@ spring:
     show-sql: true
   flyway:
     enabled: false
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: http://127.0.0.1:8180/realms/mybooking
+          jwk-set-uri: http://127.0.0.1:8180/realms/mybooking/protocol/openid-connect/certs
   h2:
     console:
       enabled: true
 
-jwt:
-  secret: testSecretKeyMustBeAtLeast32BytesLongForHmacSha256!
-  expiration: 86400000
+app:
+  security:
+    jwt:
+      expected-audience: mybooking-api
+      expected-azp: mybooking-bff
+  tenancy:
+    default-property-id: 1
 
 logging:
   level:

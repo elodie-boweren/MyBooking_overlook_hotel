@@ -1,12 +1,15 @@
 package com.MyBooking.room.controller;
 
-import com.MyBooking.room.domain.*;
-import com.MyBooking.room.dto.RoomCreateRequestDto;
-import com.MyBooking.room.service.RoomService;
 import com.MyBooking.auth.domain.User;
-import com.MyBooking.common.exception.BusinessRuleException;
-import com.MyBooking.common.exception.NotFoundException;
 import com.MyBooking.common.security.UserPrincipal;
+import com.MyBooking.room.domain.Room;
+import com.MyBooking.room.domain.RoomStatus;
+import com.MyBooking.room.domain.RoomType;
+import com.MyBooking.room.dto.RoomCreateRequestDto;
+import com.MyBooking.room.dto.RoomResponseDto;
+import com.MyBooking.room.dto.RoomUpdateRequestDto;
+import com.MyBooking.room.service.RoomService;
+import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -17,11 +20,17 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
-import jakarta.validation.Valid;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.UUID;
 
+/**
+ * IDP-T08 (ADR-0021 / OWASP API3:2023 / Discrepancy D-05):
+ * REST Controller for room catalog, availability, admin CRUD, and employee status ops.
+ * Uses narrow DTOs exclusively (zero raw {@code Room} entity serialization or deserialization)
+ * and RFC 9562 UUIDv7 {@code publicId} external identifiers.
+ */
 @RestController
 @RequestMapping("/api/rooms")
 public class RoomController {
@@ -31,13 +40,9 @@ public class RoomController {
 
     // ========== CLIENT & ADMIN ENDPOINTS ==========
 
-    /**
-     * GET /api/rooms - List/filter rooms with proper pagination (CLIENT & ADMIN ONLY)
-     * Supports filtering by: roomType, capacity, price range, status, dates
-     */
     @GetMapping
     @PreAuthorize("hasAnyRole('CLIENT', 'ADMIN')")
-    public ResponseEntity<Page<Room>> getRooms(
+    public ResponseEntity<Page<RoomResponseDto>> getRooms(
             @RequestParam(required = false) RoomType roomType,
             @RequestParam(required = false) Integer minCapacity,
             @RequestParam(required = false) BigDecimal maxPrice,
@@ -47,62 +52,47 @@ public class RoomController {
             Pageable pageable) {
         Page<Room> rooms;
 
-        // If dates are provided, get available rooms for date range WITH PROPER PAGINATION
         if (checkIn != null && checkOut != null) {
             if (roomType != null || minCapacity != null) {
-                // Use filtered availability search with pagination
                 rooms = roomService.getAvailableRoomsForDateRangeWithFilters(
                     checkIn, checkOut, roomType, minCapacity, pageable);
             } else {
-                // Use basic availability search with pagination
                 rooms = roomService.getAvailableRoomsForDateRange(checkIn, checkOut, pageable);
             }
         } else {
-            // Use criteria-based filtering with pagination
             rooms = roomService.getRoomsByCriteria(roomType, minCapacity, maxPrice, status, pageable);
         }
 
-        return ResponseEntity.ok(rooms);
+        return ResponseEntity.ok(rooms.map(RoomResponseDto::from));
     }
 
-    /**
-     * GET /api/rooms/{roomId} - Get room details (CLIENT & ADMIN ONLY)
-     */
-    @GetMapping("/{roomId}")
+    @GetMapping("/{roomPublicId}")
     @PreAuthorize("hasAnyRole('CLIENT', 'ADMIN')")
-    public ResponseEntity<Room> getRoomById(@PathVariable Long roomId) {
-        Room room = roomService.getRoomById(roomId);
-        return ResponseEntity.ok(room);
+    public ResponseEntity<RoomResponseDto> getRoomByPublicId(@PathVariable UUID roomPublicId) {
+        Room room = roomService.getRoomByPublicId(roomPublicId);
+        return ResponseEntity.ok(RoomResponseDto.from(room));
     }
 
-    /**
-     * GET /api/rooms/{roomId}/availability - Check room availability (CLIENT & ADMIN ONLY)
-     */
-    @GetMapping("/{roomId}/availability")
+    @GetMapping("/{roomPublicId}/availability")
     @PreAuthorize("hasAnyRole('CLIENT', 'ADMIN')")
-    public ResponseEntity<?> getRoomAvailability(
-            @PathVariable Long roomId,
+    public ResponseEntity<AvailabilityResponse> getRoomAvailability(
+            @PathVariable UUID roomPublicId,
             @RequestParam(required = false) LocalDate checkIn,
             @RequestParam(required = false) LocalDate checkOut) {
-        roomService.getRoomById(roomId);
-
         if (checkIn != null && checkOut != null) {
-            boolean isAvailable = roomService.isRoomAvailable(roomId, checkIn, checkOut);
-            return ResponseEntity.ok(new AvailabilityResponse(roomId, isAvailable, checkIn, checkOut));
+            boolean isAvailable = roomService.isRoomAvailableByPublicId(roomPublicId, checkIn, checkOut);
+            return ResponseEntity.ok(new AvailabilityResponse(roomPublicId, isAvailable, checkIn, checkOut));
         } else {
-            String status = roomService.getRoomAvailabilityStatus(roomId);
-            return ResponseEntity.ok(new AvailabilityResponse(roomId, status));
+            String status = roomService.getRoomAvailabilityStatusByPublicId(roomPublicId);
+            return ResponseEntity.ok(new AvailabilityResponse(roomPublicId, status));
         }
     }
 
     // ========== ADMIN ENDPOINTS ==========
 
-    /**
-     * POST /api/rooms - Create new room (ADMIN only)
-     */
     @PostMapping
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<Room> createRoom(@Valid @RequestBody RoomCreateRequestDto roomRequest) {
+    public ResponseEntity<RoomResponseDto> createRoom(@Valid @RequestBody RoomCreateRequestDto roomRequest) {
         Room createdRoom = roomService.createRoom(
             roomRequest.getNumber(),
             roomRequest.getRoomType(),
@@ -111,46 +101,39 @@ public class RoomController {
             roomRequest.getCapacity(),
             roomRequest.getDescription()
         );
-        return ResponseEntity.status(HttpStatus.CREATED).body(createdRoom);
+        return ResponseEntity.status(HttpStatus.CREATED).body(RoomResponseDto.from(createdRoom));
     }
 
-    /**
-     * PUT /api/rooms/{roomId} - Update room (ADMIN only)
-     */
-    @PutMapping("/{roomId}")
+    @PutMapping("/{roomPublicId}")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<Room> updateRoom(@PathVariable Long roomId, @Valid @RequestBody Room room) {
-        Room updatedRoom = roomService.updateRoom(
-            roomId,
-            room.getNumber(),
-            room.getRoomType(),
-            room.getPrice(),
-            room.getCurrency(),
-            room.getCapacity(),
-            room.getDescription(),
-            room.getStatus()
+    public ResponseEntity<RoomResponseDto> updateRoom(
+            @PathVariable UUID roomPublicId,
+            @Valid @RequestBody RoomUpdateRequestDto request) {
+        Room updatedRoom = roomService.updateRoomByPublicId(
+            roomPublicId,
+            request.getNumber(),
+            request.getRoomType(),
+            request.getPrice(),
+            request.getCurrency(),
+            request.getCapacity(),
+            request.getDescription(),
+            request.getStatus()
         );
-        return ResponseEntity.ok(updatedRoom);
+        return ResponseEntity.ok(RoomResponseDto.from(updatedRoom));
     }
 
-    /**
-     * DELETE /api/rooms/{roomId} - Delete room (ADMIN only)
-     */
-    @DeleteMapping("/{roomId}")
+    @DeleteMapping("/{roomPublicId}")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<Void> deleteRoom(@PathVariable Long roomId) {
-        roomService.deleteRoom(roomId);
+    public ResponseEntity<Void> deleteRoom(@PathVariable UUID roomPublicId) {
+        roomService.deleteRoomByPublicId(roomPublicId);
         return ResponseEntity.noContent().build();
     }
 
     // ========== EMPLOYEE ENDPOINTS ==========
 
-    /**
-     * GET /api/rooms/employee/search - Search rooms by number/status (EMPLOYEE only)
-     */
     @GetMapping("/employee/search")
-    @PreAuthorize("hasRole('EMPLOYEE')")
-    public ResponseEntity<Page<Room>> searchRooms(
+    @PreAuthorize("hasRole('EMPLOYEE') and @hotelSecurity.isActiveEmployee(authentication) and @hotelSecurity.hasDefaultPropertyAccess(authentication)")
+    public ResponseEntity<Page<RoomResponseDto>> searchRooms(
             @RequestParam(required = false) String number,
             @RequestParam(required = false) RoomStatus status,
             @RequestParam(required = false) RoomType roomType,
@@ -158,68 +141,59 @@ public class RoomController {
         Page<Room> rooms;
 
         if (number != null && !number.trim().isEmpty()) {
-            // Search by room number - return single room as page
             Room room = roomService.getRoomByNumber(number);
             rooms = new PageImpl<>(List.of(room), pageable, 1);
         } else if (status != null) {
-            // Search by status with pagination
             rooms = roomService.getRoomsByStatus(status, pageable);
         } else if (roomType != null) {
-            // Search by room type with pagination
             rooms = roomService.getRoomsByType(roomType, pageable);
         } else {
-            // Return all rooms with pagination
             rooms = roomService.getAllRooms(pageable);
         }
 
-        return ResponseEntity.ok(rooms);
+        return ResponseEntity.ok(rooms.map(RoomResponseDto::from));
     }
 
-    /**
-     * PUT /api/employee/rooms/{roomId}/status - Update room status (EMPLOYEE only)
-     */
-    @PutMapping("/employee/{roomId}/status")
-    @PreAuthorize("hasRole('EMPLOYEE')")
-    public ResponseEntity<Room> updateRoomStatus(
-            @PathVariable Long roomId,
+    @PutMapping("/employee/{roomPublicId}/status")
+    @PreAuthorize("hasRole('EMPLOYEE') and @hotelSecurity.isActiveEmployee(authentication) and @hotelSecurity.hasDefaultPropertyAccess(authentication)")
+    public ResponseEntity<RoomResponseDto> updateRoomStatus(
+            @PathVariable UUID roomPublicId,
             @Valid @RequestBody RoomStatusUpdateRequest request,
             @AuthenticationPrincipal UserPrincipal principal) {
         User user = roomService.getUserByUsername(principal.getEmail());
 
-        // Use the simpler updateRoomStatus method without notes and reason
-        Room updatedRoom = roomService.updateRoomStatus(
-            roomId,
+        Room updatedRoom = roomService.updateRoomStatusByPublicId(
+            roomPublicId,
             request.getNewStatus(),
             user
         );
 
-        return ResponseEntity.ok(updatedRoom);
+        return ResponseEntity.ok(RoomResponseDto.from(updatedRoom));
     }
 
     // ========== INNER CLASSES ==========
 
     public static class AvailabilityResponse {
-        private Long roomId;
+        private UUID roomPublicId;
         private boolean available;
         private String status;
         private LocalDate checkIn;
         private LocalDate checkOut;
 
-        public AvailabilityResponse(Long roomId, boolean available, LocalDate checkIn, LocalDate checkOut) {
-            this.roomId = roomId;
+        public AvailabilityResponse(UUID roomPublicId, boolean available, LocalDate checkIn, LocalDate checkOut) {
+            this.roomPublicId = roomPublicId;
             this.available = available;
             this.checkIn = checkIn;
             this.checkOut = checkOut;
         }
 
-        public AvailabilityResponse(Long roomId, String status) {
-            this.roomId = roomId;
+        public AvailabilityResponse(UUID roomPublicId, String status) {
+            this.roomPublicId = roomPublicId;
             this.status = status;
         }
 
-        // Getters and setters
-        public Long getRoomId() { return roomId; }
-        public void setRoomId(Long roomId) { this.roomId = roomId; }
+        public UUID getRoomPublicId() { return roomPublicId; }
+        public void setRoomPublicId(UUID roomPublicId) { this.roomPublicId = roomPublicId; }
         public boolean isAvailable() { return available; }
         public void setAvailable(boolean available) { this.available = available; }
         public String getStatus() { return status; }
@@ -236,7 +210,6 @@ public class RoomController {
         private String notes;
         private String updateReason;
 
-        // Getters and setters
         public RoomStatus getNewStatus() { return newStatus; }
         public void setNewStatus(RoomStatus newStatus) { this.newStatus = newStatus; }
         public String getNotes() { return notes; }

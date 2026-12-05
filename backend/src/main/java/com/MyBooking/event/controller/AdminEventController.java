@@ -12,81 +12,58 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.UUID;
+
+/**
+ * IDP-T09 (ADR-0021): Admin event management controller using RFC 9562 UUIDv7 identifiers.
+ */
 @RestController
 @RequestMapping("/api/admin/events")
 public class AdminEventController {
-    
+
     private final EventService eventService;
-    
+
     public AdminEventController(EventService eventService) {
         this.eventService = eventService;
     }
-    
-    /**
-     * Create new event
-     * Access: ADMIN only
-     */
+
     @PostMapping
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<EventResponseDto> createEvent(@Valid @RequestBody EventCreateRequestDto request) {
         EventResponseDto createdEvent = eventService.createEventAsDto(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(createdEvent);
     }
-    
-    /**
-     * Update event
-     * Access: ADMIN only
-     */
-    @PutMapping("/{eventId}")
+
+    @PutMapping("/{eventPublicId}")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<EventResponseDto> updateEvent(
-            @PathVariable Long eventId,
+            @PathVariable UUID eventPublicId,
             @Valid @RequestBody EventUpdateRequestDto request) {
-        EventResponseDto updatedEvent = eventService.updateEventAsDto(eventId, request);
-        return ResponseEntity.ok(updatedEvent);
+        return ResponseEntity.ok(eventService.updateEventByPublicIdAsDto(eventPublicId, request));
     }
-    
-    /**
-     * Delete event
-     * Access: ADMIN only
-     */
-    @DeleteMapping("/{eventId}")
+
+    @DeleteMapping("/{eventPublicId}")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<Void> deleteEvent(@PathVariable Long eventId) {
-        eventService.deleteEvent(eventId, "Deleted by admin");
+    public ResponseEntity<Void> deleteEvent(@PathVariable UUID eventPublicId) {
+        eventService.deleteEventByPublicId(eventPublicId, "Deleted by admin");
         return ResponseEntity.noContent().build();
     }
-    
-    /**
-     * Get all events (admin view)
-     * Access: ADMIN only
-     */
+
     @GetMapping
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Page<EventResponseDto>> getAllEvents(Pageable pageable) {
-        Page<EventResponseDto> events = eventService.getAllEventsAsDto(pageable);
-        return ResponseEntity.ok(events);
+        return ResponseEntity.ok(eventService.getAllEventsAsDto(pageable));
     }
-    
-    /**
-     * Get event details (admin view)
-     * Access: ADMIN only
-     */
-    @GetMapping("/{eventId}")
+
+    @GetMapping("/{eventPublicId}")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<EventResponseDto> getEventById(@PathVariable Long eventId) {
-        EventResponseDto event = eventService.getEventByIdAsDto(eventId);
-        return ResponseEntity.ok(event);
+    public ResponseEntity<EventResponseDto> getEventByPublicId(@PathVariable UUID eventPublicId) {
+        return ResponseEntity.ok(eventService.getEventByPublicIdAsDto(eventPublicId));
     }
-    
-    /**
-     * Get event statistics
-     * Access: ADMIN only
-     */
+
     @GetMapping("/statistics")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Object> getEventStatistics() {
-        // This would return event statistics - for now return a simple response
         return ResponseEntity.ok().body("Event statistics endpoint - to be implemented");
     }
 }

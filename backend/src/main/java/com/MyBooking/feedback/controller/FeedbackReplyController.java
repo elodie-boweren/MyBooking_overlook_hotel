@@ -1,7 +1,9 @@
 package com.MyBooking.feedback.controller;
 
 import com.MyBooking.common.security.UserPrincipal;
-import com.MyBooking.feedback.dto.*;
+import com.MyBooking.feedback.dto.CreateReplyRequestDto;
+import com.MyBooking.feedback.dto.FeedbackReplyResponseDto;
+import com.MyBooking.feedback.dto.UpdateReplyRequestDto;
 import com.MyBooking.feedback.service.FeedbackService;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -13,8 +15,12 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.UUID;
+
 /**
- * Controller for feedback reply management
+ * IDP-T08 (ADR-0021 / T-08):
+ * Controller for feedback replies using RFC 9562 UUIDv7 identifiers and
+ * active-employee / single-property guards on staff endpoints.
  */
 @RestController
 @RequestMapping("/api/feedback-replies")
@@ -27,96 +33,64 @@ public class FeedbackReplyController {
         this.feedbackService = feedbackService;
     }
 
-    // ==================== FEEDBACK REPLY ENDPOINTS ====================
-
-    /**
-     * Create reply to feedback (admin/employee only)
-     */
-    @PostMapping("/feedback/{feedbackId}")
-    @PreAuthorize("hasRole('ADMIN') or hasRole('EMPLOYEE')")
+    @PostMapping("/feedback/{feedbackPublicId}")
+    @PreAuthorize("hasRole('ADMIN') or (hasRole('EMPLOYEE') and @hotelSecurity.isActiveEmployee(authentication) and @hotelSecurity.hasDefaultPropertyAccess(authentication))")
     public ResponseEntity<FeedbackReplyResponseDto> createReply(
             @AuthenticationPrincipal UserPrincipal principal,
-            @PathVariable Long feedbackId,
+            @PathVariable UUID feedbackPublicId,
             @Valid @RequestBody CreateReplyRequestDto request) {
-        
-        Long adminUserId = principal.getId();
-        FeedbackReplyResponseDto response = feedbackService.createFeedbackReplyAsDto(
-            feedbackId, adminUserId, request.getMessage());
-        
+        FeedbackReplyResponseDto response = feedbackService.createFeedbackReplyByFeedbackPublicIdAsDto(
+            feedbackPublicId, principal.getId(), request.getMessage());
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
-    /**
-     * Get reply by ID
-     */
-    @GetMapping("/{id}")
-    @PreAuthorize("hasRole('ADMIN') or hasRole('EMPLOYEE') or hasRole('CLIENT')")
-    public ResponseEntity<FeedbackReplyResponseDto> getReplyById(@PathVariable Long id) {
-        FeedbackReplyResponseDto response = feedbackService.getFeedbackReplyByIdAsDto(id);
+    @GetMapping("/{replyPublicId}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'EMPLOYEE', 'CLIENT')")
+    public ResponseEntity<FeedbackReplyResponseDto> getReplyByPublicId(@PathVariable UUID replyPublicId) {
+        FeedbackReplyResponseDto response = feedbackService.getFeedbackReplyByPublicIdAsDto(replyPublicId);
         return ResponseEntity.ok(response);
     }
 
-    /**
-     * Update reply (admin/employee only)
-     */
-    @PutMapping("/{id}")
-    @PreAuthorize("hasRole('ADMIN') or hasRole('EMPLOYEE')")
+    @PutMapping("/{replyPublicId}")
+    @PreAuthorize("hasRole('ADMIN') or (hasRole('EMPLOYEE') and @hotelSecurity.isActiveEmployee(authentication) and @hotelSecurity.hasDefaultPropertyAccess(authentication))")
     public ResponseEntity<FeedbackReplyResponseDto> updateReply(
             @AuthenticationPrincipal UserPrincipal principal,
-            @PathVariable Long id,
+            @PathVariable UUID replyPublicId,
             @Valid @RequestBody UpdateReplyRequestDto request) {
-        
-        Long adminUserId = principal.getId();
-        FeedbackReplyResponseDto response = feedbackService.updateFeedbackReplyAsDto(
-            id, adminUserId, request.getMessage());
-        
+        FeedbackReplyResponseDto response = feedbackService.updateFeedbackReplyByPublicIdAsDto(
+            replyPublicId, principal.getId(), request.getMessage());
         return ResponseEntity.ok(response);
     }
 
-    /**
-     * Delete reply (admin/employee only)
-     */
-    @DeleteMapping("/{id}")
-    @PreAuthorize("hasRole('ADMIN') or hasRole('EMPLOYEE')")
+    @DeleteMapping("/{replyPublicId}")
+    @PreAuthorize("hasRole('ADMIN') or (hasRole('EMPLOYEE') and @hotelSecurity.isActiveEmployee(authentication) and @hotelSecurity.hasDefaultPropertyAccess(authentication))")
     public ResponseEntity<Void> deleteReply(
             @AuthenticationPrincipal UserPrincipal principal,
-            @PathVariable Long id) {
-        
-        Long adminUserId = principal.getId();
-        feedbackService.deleteReply(id, adminUserId);
+            @PathVariable UUID replyPublicId) {
+        feedbackService.deleteReplyByPublicId(replyPublicId, principal.getId());
         return ResponseEntity.noContent().build();
     }
 
-    /**
-     * Get all replies for a feedback
-     */
-    @GetMapping("/feedback/{feedbackId}")
-    @PreAuthorize("hasRole('ADMIN') or hasRole('EMPLOYEE') or hasRole('CLIENT')")
+    @GetMapping("/feedback/{feedbackPublicId}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'EMPLOYEE', 'CLIENT')")
     public ResponseEntity<Page<FeedbackReplyResponseDto>> getRepliesByFeedback(
-            @PathVariable Long feedbackId,
+            @PathVariable UUID feedbackPublicId,
             Pageable pageable) {
-        
-        Page<FeedbackReplyResponseDto> response = feedbackService.getFeedbackRepliesByFeedbackIdAsDto(feedbackId, pageable);
+        Page<FeedbackReplyResponseDto> response = feedbackService.getFeedbackRepliesByFeedbackPublicIdAsDto(
+            feedbackPublicId, pageable);
         return ResponseEntity.ok(response);
     }
 
-    /**
-     * Get my replies (admin/employee only)
-     */
     @GetMapping("/my")
-    @PreAuthorize("hasRole('ADMIN') or hasRole('EMPLOYEE')")
+    @PreAuthorize("hasRole('ADMIN') or (hasRole('EMPLOYEE') and @hotelSecurity.isActiveEmployee(authentication) and @hotelSecurity.hasDefaultPropertyAccess(authentication))")
     public ResponseEntity<Page<FeedbackReplyResponseDto>> getMyReplies(
             @AuthenticationPrincipal UserPrincipal principal,
             Pageable pageable) {
-        
-        Long adminUserId = principal.getId();
-        Page<FeedbackReplyResponseDto> response = feedbackService.getFeedbackRepliesByAdminEmployeeIdAsDto(adminUserId, pageable);
+        Page<FeedbackReplyResponseDto> response = feedbackService.getFeedbackRepliesByAdminEmployeeIdAsDto(
+            principal.getId(), pageable);
         return ResponseEntity.ok(response);
     }
 
-    /**
-     * Get all replies (admin only)
-     */
     @GetMapping
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Page<FeedbackReplyResponseDto>> getAllReplies(Pageable pageable) {
@@ -124,15 +98,11 @@ public class FeedbackReplyController {
         return ResponseEntity.ok(response);
     }
 
-    /**
-     * Get recent replies (admin only)
-     */
     @GetMapping("/recent")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Page<FeedbackReplyResponseDto>> getRecentReplies(
             @RequestParam(defaultValue = "7") int days,
             Pageable pageable) {
-        
         Page<FeedbackReplyResponseDto> response = feedbackService.getRecentFeedbackRepliesAsDto(days, pageable);
         return ResponseEntity.ok(response);
     }

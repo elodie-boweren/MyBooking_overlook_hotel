@@ -1,6 +1,10 @@
 package com.MyBooking.announcement.controller;
 
-import com.MyBooking.announcement.dto.*;
+import com.MyBooking.announcement.dto.AnnouncementCreateRequestDto;
+import com.MyBooking.announcement.dto.AnnouncementReplyRequestDto;
+import com.MyBooking.announcement.dto.AnnouncementReplyResponseDto;
+import com.MyBooking.announcement.dto.AnnouncementResponseDto;
+import com.MyBooking.announcement.dto.AnnouncementUpdateRequestDto;
 import com.MyBooking.announcement.service.AnnouncementService;
 import com.MyBooking.common.security.UserPrincipal;
 import jakarta.validation.Valid;
@@ -14,7 +18,13 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.UUID;
 
+/**
+ * IDP-T09 (ADR-0021 / T-06 / T-07 / T-08):
+ * Staff announcement controller using RFC 9562 UUIDv7 identifiers, active-employee
+ * & single-property guards, and department-scoped ABAC returning uniform anti-oracle 404.
+ */
 @RestController
 @RequestMapping("/api/announcements")
 public class AnnouncementController {
@@ -32,56 +42,51 @@ public class AnnouncementController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'EMPLOYEE')")
+    @PreAuthorize("hasRole('ADMIN') or (hasRole('EMPLOYEE') and @hotelSecurity.isActiveEmployee(authentication) and @hotelSecurity.hasDefaultPropertyAccess(authentication))")
     public ResponseEntity<Page<AnnouncementResponseDto>> getVisibleAnnouncements(
             @AuthenticationPrincipal UserPrincipal principal,
             Pageable pageable) {
-        Page<AnnouncementResponseDto> page = announcementService.getVisibleAnnouncementsForUserAsDto(principal.getId(), pageable);
-        return ResponseEntity.ok(page);
+        return ResponseEntity.ok(announcementService.getVisibleAnnouncementsForUserAsDto(principal.getId(), pageable));
     }
 
-    @GetMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'EMPLOYEE')")
-    public ResponseEntity<AnnouncementResponseDto> getAnnouncementById(
+    @GetMapping("/{announcementPublicId}")
+    @PreAuthorize("hasRole('ADMIN') or (hasRole('EMPLOYEE') and @hotelSecurity.isActiveEmployee(authentication) and @hotelSecurity.hasDefaultPropertyAccess(authentication))")
+    public ResponseEntity<AnnouncementResponseDto> getAnnouncementByPublicId(
             @AuthenticationPrincipal UserPrincipal principal,
-            @PathVariable Long id) {
-        AnnouncementResponseDto dto = announcementService.getAnnouncementByIdForUserAsDto(id, principal.getId());
-        return ResponseEntity.ok(dto);
+            @PathVariable UUID announcementPublicId) {
+        return ResponseEntity.ok(announcementService.getAnnouncementByPublicIdForUserAsDto(announcementPublicId, principal.getId()));
     }
 
-    @PutMapping("/{id}")
+    @PutMapping("/{announcementPublicId}")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<AnnouncementResponseDto> updateAnnouncement(
-            @PathVariable Long id,
+            @PathVariable UUID announcementPublicId,
             @Valid @RequestBody AnnouncementUpdateRequestDto request) {
-        AnnouncementResponseDto updated = announcementService.updateAnnouncementAsDto(id, request);
-        return ResponseEntity.ok(updated);
+        return ResponseEntity.ok(announcementService.updateAnnouncementByPublicIdAsDto(announcementPublicId, request));
     }
 
-    @PatchMapping("/{id}/archive")
+    @PatchMapping("/{announcementPublicId}/archive")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<AnnouncementResponseDto> archiveAnnouncement(@PathVariable Long id) {
-        AnnouncementResponseDto archived = announcementService.archiveAnnouncementAsDto(id);
-        return ResponseEntity.ok(archived);
+    public ResponseEntity<AnnouncementResponseDto> archiveAnnouncement(@PathVariable UUID announcementPublicId) {
+        return ResponseEntity.ok(announcementService.archiveAnnouncementByPublicIdAsDto(announcementPublicId));
     }
 
-    @PostMapping("/{id}/replies")
-    @PreAuthorize("hasAnyRole('ADMIN', 'EMPLOYEE')")
+    @PostMapping("/{announcementPublicId}/replies")
+    @PreAuthorize("hasRole('ADMIN') or (hasRole('EMPLOYEE') and @hotelSecurity.isActiveEmployee(authentication) and @hotelSecurity.hasDefaultPropertyAccess(authentication))")
     public ResponseEntity<AnnouncementReplyResponseDto> addReply(
             @AuthenticationPrincipal UserPrincipal principal,
-            @PathVariable Long id,
+            @PathVariable UUID announcementPublicId,
             @Valid @RequestBody AnnouncementReplyRequestDto request) {
-        AnnouncementReplyResponseDto reply = announcementService.addReplyAsDto(id, principal.getId(), request);
+        AnnouncementReplyResponseDto reply = announcementService.addReplyByPublicIdAsDto(
+            announcementPublicId, principal.getId(), request);
         return ResponseEntity.status(HttpStatus.CREATED).body(reply);
     }
 
-    @GetMapping("/{id}/replies")
-    @PreAuthorize("hasAnyRole('ADMIN', 'EMPLOYEE')")
+    @GetMapping("/{announcementPublicId}/replies")
+    @PreAuthorize("hasRole('ADMIN') or (hasRole('EMPLOYEE') and @hotelSecurity.isActiveEmployee(authentication) and @hotelSecurity.hasDefaultPropertyAccess(authentication))")
     public ResponseEntity<List<AnnouncementReplyResponseDto>> getReplies(
             @AuthenticationPrincipal UserPrincipal principal,
-            @PathVariable Long id) {
-        List<AnnouncementReplyResponseDto> replies = announcementService.getRepliesAsDto(id, principal.getId());
-        return ResponseEntity.ok(replies);
+            @PathVariable UUID announcementPublicId) {
+        return ResponseEntity.ok(announcementService.getRepliesByPublicIdAsDto(announcementPublicId, principal.getId()));
     }
 }
-

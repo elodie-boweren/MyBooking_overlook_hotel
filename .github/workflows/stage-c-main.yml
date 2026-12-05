@@ -1,0 +1,120 @@
+name: Post-Merge Stage C — Container, 5-Net E2E & Image Scan
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Least-privilege read-only GITHUB_TOKEN; zero production secrets or registry pushes (CICD-012).
+permissions:
+  contents: read
+
+concurrency:
+  group: stage-c-main-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  stage-c-compose-e2e-security:
+    name: Stage C — 5-Net Compose E2E Security & Two-Pass Image Scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Fail-closed Docker & Compose preflight
+        run: |
+          set -euo pipefail
+          docker info >/dev/null
+          docker compose version
+
+      - name: Run static Compose, 5-Network, Redis & Keycloak Realm policy linter
+        run: ./scripts/ci/lint-infra-policy.sh --run-self-tests
+
+      - name: Build backend and BFF container images
+        run: docker compose -f docker-compose.yml -f docker-compose.e2e.yml build
+
+      - name: Pass 1 (Visibility) — Full Trivy image scan (os + library, CRITICAL/HIGH/MEDIUM)
+        run: |
+          set -euo pipefail
+          for target in "mybooking-backend:e2e:trivy-image-backend-full.json" "mybooking-bff:e2e:trivy-image-bff-full.json"; do
+            IMAGE="${target%:*}"
+            OUTFILE="${target##*:}"
+            echo "Pass 1 (full visibility) scanning ${IMAGE} -> /tmp/${OUTFILE}"
+            docker run --rm \
+              -v /var/run/docker.sock:/var/run/docker.sock:ro \
+              -v /tmp:/out \
+              aquasec/trivy:0.58.2 \
+              image --scanners vuln \
+              --severity CRITICAL,HIGH,MEDIUM \
+              --format json \
+              --output "/out/${OUTFILE}" \
+              --exit-code 0 \
+              "${IMAGE}"
+          done
+
+      - name: Upload Pass 1 Trivy Image Visibility Reports (7d retention)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: stage-c-trivy-image-visibility-reports
+          path: |
+            /tmp/trivy-image-backend-full.json
+            /tmp/trivy-image-bff-full.json
+          retention-days: 7
+
+      - name: Pass 2 (Enforcement) — Fail-closed image CVE & CICD-008 exception evaluation
+        run: |
+          set -euo pipefail
+          python3 scripts/ci/evaluate-trivy-sca.py --report /tmp/trivy-image-bff-full.json
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock:ro \
+            -v /tmp:/out \
+            aquasec/trivy:0.58.2 \
+            image --pkg-types os --scanners vuln \
+            --severity CRITICAL,HIGH,MEDIUM \
+            --format json \
+            --output /out/trivy-image-backend-os.json \
+            --exit-code 0 \
+            mybooking-backend:e2e
+          python3 scripts/ci/evaluate-trivy-sca.py --report /tmp/trivy-image-backend-os.json
+
+      - name: Set up Node.js 20 for Playwright E2E
+        uses: actions/setup-node@1d0ff469b7ec7b3cb9d8673fde0c81c44821de2a # v4.2.0
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+
+      - name: Install Playwright E2E dependencies and Chromium
+        run: |
+          set -euo pipefail
+          npm --prefix e2e ci
+          npx --prefix e2e playwright install --with-deps chromium
+
+      - name: Boot 5-network Compose stack with synthetic ephemeral test credentials
+        run: docker compose -f docker-compose.yml -f docker-compose.e2e.yml up -d --wait
+
+      - name: Verify live 5-network container isolation & Redis RAM-only/ACL hardening
+        run: ./scripts/ci/verify-network-isolation.sh
+
+      - name: Run Playwright E2E security suite (T-01 through T-13)
+        run: npm --prefix e2e run test:security
+
+      - name: Inspect generated Playwright artifacts prior to upload (T-13)
+        run: npm --prefix e2e run inspect:artifacts
+
+      - name: Run negative synthetic-marker artifact hygiene proof (CICD-012)
+        run: npm --prefix e2e run test:artifact-hygiene
+
+      - name: Tear down 5-network Compose stack
+        if: always()
+        run: docker compose -f docker-compose.yml -f docker-compose.e2e.yml down -v
+
+      - name: Upload inspected Stage C E2E JUnit report (7d retention)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: stage-c-e2e-security-junit-report
+          path: e2e/test-results/junit-results.xml
+          retention-days: 7
+          if-no-files-found: ignore

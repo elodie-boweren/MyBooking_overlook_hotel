@@ -28,11 +28,11 @@ jobs:
       - name: Run SARIF Evaluator Fail-Closed Self-Tests
         run: python3 scripts/ci/evaluate-sarif.py --run-self-tests
 
-      - name: Set up JDK 17 (Temurin)
+      - name: Set up JDK 25 (Temurin)
         uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "25"
           cache: maven
 
       - name: Initialize CodeQL (java-kotlin)

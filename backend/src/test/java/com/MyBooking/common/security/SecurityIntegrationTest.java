@@ -17,9 +17,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -66,13 +66,13 @@ class SecurityIntegrationTest {
     @Autowired
     private LoyaltyAccountRepository loyaltyAccountRepository;
 
-    @MockBean
+    @MockitoBean
     private EmployeeService employeeService;
 
-    @MockBean
+    @MockitoBean
     private ReservationService reservationService;
 
-    @MockBean
+    @MockitoBean
     private FeedbackService feedbackService;
 
     private User mappedClient;

@@ -3,7 +3,7 @@ package com.MyBooking.common.security;
 import com.MyBooking.auth.repository.UserRepository;
 import com.MyBooking.auth.service.IdentityProvisioningService;
 import com.MyBooking.employee.repository.EmployeeRepository;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.ObjectProvider;

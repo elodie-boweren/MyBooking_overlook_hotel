@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mybooking.overlook.hotel/schemas/security-exception.schema.json",
+  "title": "MyBooking Security Exception Record (CICD-008)",
+  "description": "Machine-readable schema enforcing all 8 mandatory fields for temporary SCA/SAST security exceptions.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "finding_id",
+    "component",
+    "severity",
+    "justification",
+    "approver",
+    "created_date",
+    "expiry_date"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^EX-[0-9]{4}-[0-9]{3,}$",
+      "description": "Stable unique exception identifier (e.g., EX-2026-001)"
+    },
+    "finding_id": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 128,
+      "description": "Exact CVE ID (e.g., CVE-2026-12345), GHSA ID, or CodeQL rule ID (e.g., java/ssrf)"
+    },
+    "component": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 255,
+      "description": "Affected Maven/npm package coordinate or repository source path"
+    },
+    "severity": {
+      "type": "string",
+      "enum": ["CRITICAL", "HIGH", "MEDIUM"],
+      "description": "Normalized finding severity governing maximum allowed expiry SLA"
+    },
+    "justification": {
+      "type": "string",
+      "minLength": 20,
+      "maxLength": 2000,
+      "description": "Technical justification and concrete compensating controls"
+    },
+    "approver": {
+      "type": "string",
+      "pattern": "^@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?$",
+      "description": "GitHub handle of security reviewer / owner (authorization is enforced via protected PR CODEOWNERS review, NEVER by this string alone)"
+    },
+    "created_date": {
+      "type": "string",
+      "format": "date",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+      "description": "ISO-8601 UTC date (YYYY-MM-DD) when exception was created"
+    },
+    "expiry_date": {
+      "type": "string",
+      "format": "date",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+      "description": "Mandatory ISO-8601 UTC expiry date (<= 30d for unfixed CRITICAL or HIGH; <= 90d for MEDIUM)"
+    }
+  }
+}

@@ -20,6 +20,7 @@ import com.MyBooking.auth.repository.UserRepository;
 import com.MyBooking.loyalty.service.LoyaltyService;
 import com.MyBooking.common.exception.BusinessRuleException;
 import com.MyBooking.common.exception.NotFoundException;
+import com.MyBooking.common.security.HotelSecurityEvaluator;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -32,6 +33,7 @@ import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 @Service
 @Transactional
@@ -615,17 +617,17 @@ public class ReservationService {
      */
     private ReservationResponseDto convertToResponseDto(Reservation reservation) {
         ReservationResponseDto dto = new ReservationResponseDto();
-        dto.setId(reservation.getId());
+        dto.setPublicId(reservation.getPublicId());
         dto.setCheckIn(reservation.getCheckIn());
         dto.setCheckOut(reservation.getCheckOut());
         dto.setNumberOfGuests(reservation.getNumberOfGuests());
         dto.setTotalPrice(reservation.getTotalPrice());
         dto.setCurrency(reservation.getCurrency());
         dto.setStatus(reservation.getStatus());
-        dto.setClientId(reservation.getClient().getId());
+        dto.setClientPublicId(reservation.getClient().getPublicId());
         dto.setClientName(reservation.getClient().getFullName());
         dto.setClientEmail(reservation.getClient().getEmail());
-        dto.setRoomId(reservation.getRoom().getId());
+        dto.setRoomPublicId(reservation.getRoom().getPublicId());
         dto.setRoomNumber(reservation.getRoom().getNumber());
         dto.setRoomType(reservation.getRoom().getRoomType().toString());
         dto.setCreatedAt(reservation.getCreatedAt());
@@ -636,34 +638,181 @@ public class ReservationService {
     // ========== CONTROLLER-SPECIFIC METHODS ==========
 
     /**
-     * Create reservation from DTO (Client controller)
+     * Create reservation from DTO (Client controller) using UUIDv7 {@code roomPublicId}.
      */
     public ReservationResponseDto createReservation(ReservationCreateRequestDto request, Long clientId) {
+        Room room = roomRepository.findByPublicId(request.getRoomPublicId())
+            .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
         Reservation reservation = createReservation(
-            request.getRoomId(), 
-            clientId, 
-            request.getCheckIn(), 
-            request.getCheckOut(), 
-            request.getNumberOfGuests(), 
+            room.getId(),
+            clientId,
+            request.getCheckIn(),
+            request.getCheckOut(),
+            request.getNumberOfGuests(),
             request.getCurrency()
         );
         return convertToResponseDto(reservation);
     }
 
     /**
-     * Create reservation with points redemption from DTO (Client controller)
+     * Create reservation with points redemption from DTO (Client controller) using UUIDv7 {@code roomPublicId}.
      */
     public ReservationResponseDto createReservationWithPoints(ReservationCreateRequestDto request, Long clientId) {
+        Room room = roomRepository.findByPublicId(request.getRoomPublicId())
+            .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
         Reservation reservation = createReservationWithPoints(
             clientId,
-            request.getRoomId(), 
-            request.getCheckIn(), 
-            request.getCheckOut(), 
-            request.getNumberOfGuests(), 
+            room.getId(),
+            request.getCheckIn(),
+            request.getCheckOut(),
+            request.getNumberOfGuests(),
             request.getCurrency(),
             request.getPointsUsed()
         );
         return convertToResponseDto(reservation);
+    }
+
+    /**
+     * IDP-T08: Ownership-scoped lookup by UUIDv7 {@code reservationPublicId} and caller {@code clientId}.
+     * Returns uniform anti-oracle 404 whether the UUID does not exist or belongs to another client.
+     */
+    @Transactional(readOnly = true)
+    public ReservationResponseDto getReservationByPublicIdAndClientId(UUID reservationPublicId, Long clientId) {
+        Reservation reservation = reservationRepository.findByPublicIdAndClientId(reservationPublicId, clientId)
+            .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+        return convertToResponseDto(reservation);
+    }
+
+    /**
+     * IDP-T08: Ownership-scoped client update by UUIDv7 {@code reservationPublicId} (uniform anti-oracle 404).
+     */
+    public ReservationResponseDto updateReservationByPublicId(
+            UUID reservationPublicId,
+            ReservationUpdateRequestDto request,
+            Long clientId
+    ) {
+        Reservation owned = reservationRepository.findByPublicIdAndClientId(reservationPublicId, clientId)
+            .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+        return updateReservation(owned.getId(), request, clientId);
+    }
+
+    /**
+     * IDP-T08: Ownership-scoped client cancellation by UUIDv7 {@code reservationPublicId} (uniform anti-oracle 404).
+     */
+    @Transactional
+    public void cancelReservationByPublicId(UUID reservationPublicId, Long clientId) {
+        Reservation owned = reservationRepository.findByPublicIdAndClientId(reservationPublicId, clientId)
+            .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+        cancelReservation(owned.getId(), clientId);
+    }
+
+    /**
+     * IDP-T08: Admin/employee lookup by UUIDv7 {@code reservationPublicId}.
+     */
+    @Transactional(readOnly = true)
+    public ReservationResponseDto getReservationByPublicIdAsDto(UUID reservationPublicId) {
+        Reservation reservation = reservationRepository.findByPublicId(reservationPublicId)
+            .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+        return convertToResponseDto(reservation);
+    }
+
+    /**
+     * IDP-T08: Admin update by UUIDv7 {@code reservationPublicId}.
+     */
+    public ReservationResponseDto updateReservationByPublicId(
+            UUID reservationPublicId,
+            ReservationUpdateRequestDto request
+    ) {
+        Reservation reservation = reservationRepository.findByPublicId(reservationPublicId)
+            .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+        return updateReservation(reservation.getId(), request);
+    }
+
+    /**
+     * IDP-T08: Admin cancellation by UUIDv7 {@code reservationPublicId}.
+     */
+    @Transactional
+    public void cancelReservationByPublicId(UUID reservationPublicId) {
+        Reservation reservation = reservationRepository.findByPublicId(reservationPublicId)
+            .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+        cancelReservation(reservation.getId());
+    }
+
+    /**
+     * IDP-T08: Admin room reassignment by UUIDv7 {@code reservationPublicId} and {@code newRoomPublicId}.
+     */
+    public ReservationResponseDto reassignReservationByPublicId(UUID reservationPublicId, UUID newRoomPublicId) {
+        Reservation reservation = reservationRepository.findByPublicId(reservationPublicId)
+            .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+        Room newRoom = roomRepository.findByPublicId(newRoomPublicId)
+            .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+        return reassignReservation(reservation.getId(), newRoom.getId());
+    }
+
+    /**
+     * IDP-T08: Lookup reservations by client UUIDv7 {@code clientPublicId}.
+     */
+    @Transactional(readOnly = true)
+    public Page<ReservationResponseDto> getReservationsByClientPublicId(UUID clientPublicId, Pageable pageable) {
+        User client = userRepository.findByPublicId(clientPublicId)
+            .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+        return getReservationsByClientId(client.getId(), pageable);
+    }
+
+    /**
+     * IDP-T08: Lookup reservations by room UUIDv7 {@code roomPublicId}.
+     */
+    @Transactional(readOnly = true)
+    public Page<ReservationResponseDto> getReservationsByRoomPublicId(UUID roomPublicId, Pageable pageable) {
+        Room room = roomRepository.findByPublicId(roomPublicId)
+            .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+        return getReservationsByRoomId(room.getId(), pageable);
+    }
+
+    /**
+     * IDP-T08: Criteria search resolving optional UUIDv7 {@code clientPublicId} / {@code roomPublicId}
+     * filters without exposing internal {@code BIGINT} IDs or leaking UUID existence on unknown filter values.
+     */
+    @Transactional(readOnly = true)
+    public Page<ReservationResponseDto> searchReservationsByPublicCriteria(
+            UUID clientPublicId,
+            UUID roomPublicId,
+            ReservationStatus status,
+            LocalDate checkInFrom,
+            LocalDate checkInTo,
+            LocalDate checkOutFrom,
+            LocalDate checkOutTo,
+            Long forcedClientId,
+            Pageable pageable
+    ) {
+        Long resolvedClientId = forcedClientId;
+        if (resolvedClientId == null && clientPublicId != null) {
+            Optional<User> client = userRepository.findByPublicId(clientPublicId);
+            if (client.isEmpty()) {
+                return Page.empty(pageable);
+            }
+            resolvedClientId = client.get().getId();
+        }
+
+        Long resolvedRoomId = null;
+        if (roomPublicId != null) {
+            Optional<Room> room = roomRepository.findByPublicId(roomPublicId);
+            if (room.isEmpty()) {
+                return Page.empty(pageable);
+            }
+            resolvedRoomId = room.get().getId();
+        }
+
+        ReservationSearchCriteriaDto criteria = new ReservationSearchCriteriaDto(
+            resolvedClientId,
+            resolvedRoomId,
+            status,
+            checkInFrom,
+            checkInTo,
+            checkOutFrom,
+            checkOutTo
+        );
+        return searchAllReservationsAsDto(criteria, pageable);
     }
 
     /**

@@ -16,6 +16,20 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${APP_SECURITY_ISSUER_URI:http://127.0.0.1:8180/realms/mybooking}
+          jwk-set-uri: ${APP_SECURITY_JWK_SET_URI:http://127.0.0.1:8180/realms/mybooking/protocol/openid-connect/certs}
+
+app:
+  security:
+    jwt:
+      expected-audience: ${APP_SECURITY_EXPECTED_AUDIENCE:mybooking-api}
+      expected-azp: ${APP_SECURITY_EXPECTED_AZP:mybooking-bff}
+  tenancy:
+    default-property-id: ${APP_DEFAULT_PROPERTY_ID:1}
 
 server:
   port: 8080
@@ -25,10 +39,6 @@ springdoc:
     enabled: true
   swagger-ui:
     path: /swagger-ui.html
-
-jwt:
-  secret: ${JWT_SECRET:}
-  expiration: 86400000  # 24 hours in milliseconds
 
 logging:
   level:

@@ -3,41 +3,53 @@ package com.MyBooking.employee.dto;
 import com.MyBooking.employee.domain.TrainingStatus;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.UUID;
 
+/**
+ * IDP-T09 (ADR-0021): Narrow composite Tier B {@code EmployeeTraining} response DTO
+ * exposing {@code (employeePublicId, trainingPublicId)} with zero internal {@code BIGINT} IDs.
+ */
 public class EmployeeTrainingResponseDto {
-    private Long employeeId;
+
+    private UUID employeePublicId;
     private String employeeName;
     private String employeeEmail;
-    private Long trainingId;
+    private UUID trainingPublicId;
     private String trainingTitle;
-    private LocalDate trainingStartDate;
-    private LocalDate trainingEndDate;
+    private LocalDate startDate;
+    private LocalDate endDate;
     private TrainingStatus status;
     private LocalDateTime assignedAt;
     private LocalDateTime completedAt;
 
-    // Constructors
     public EmployeeTrainingResponseDto() {}
 
-    public EmployeeTrainingResponseDto(Long employeeId, String employeeName, String employeeEmail, 
-                                     Long trainingId, String trainingTitle, LocalDate trainingStartDate, 
-                                     LocalDate trainingEndDate, TrainingStatus status, 
-                                     LocalDateTime assignedAt, LocalDateTime completedAt) {
-        this.employeeId = employeeId;
+    public EmployeeTrainingResponseDto(
+            UUID employeePublicId,
+            String employeeName,
+            String employeeEmail,
+            UUID trainingPublicId,
+            String trainingTitle,
+            LocalDate startDate,
+            LocalDate endDate,
+            TrainingStatus status,
+            LocalDateTime assignedAt,
+            LocalDateTime completedAt
+    ) {
+        this.employeePublicId = employeePublicId;
         this.employeeName = employeeName;
         this.employeeEmail = employeeEmail;
-        this.trainingId = trainingId;
+        this.trainingPublicId = trainingPublicId;
         this.trainingTitle = trainingTitle;
-        this.trainingStartDate = trainingStartDate;
-        this.trainingEndDate = trainingEndDate;
+        this.startDate = startDate;
+        this.endDate = endDate;
         this.status = status;
         this.assignedAt = assignedAt;
         this.completedAt = completedAt;
     }
 
-    // Getters and Setters
-    public Long getEmployeeId() { return employeeId; }
-    public void setEmployeeId(Long employeeId) { this.employeeId = employeeId; }
+    public UUID getEmployeePublicId() { return employeePublicId; }
+    public void setEmployeePublicId(UUID employeePublicId) { this.employeePublicId = employeePublicId; }
 
     public String getEmployeeName() { return employeeName; }
     public void setEmployeeName(String employeeName) { this.employeeName = employeeName; }
@@ -45,17 +57,17 @@ public class EmployeeTrainingResponseDto {
     public String getEmployeeEmail() { return employeeEmail; }
     public void setEmployeeEmail(String employeeEmail) { this.employeeEmail = employeeEmail; }
 
-    public Long getTrainingId() { return trainingId; }
-    public void setTrainingId(Long trainingId) { this.trainingId = trainingId; }
+    public UUID getTrainingPublicId() { return trainingPublicId; }
+    public void setTrainingPublicId(UUID trainingPublicId) { this.trainingPublicId = trainingPublicId; }
 
     public String getTrainingTitle() { return trainingTitle; }
     public void setTrainingTitle(String trainingTitle) { this.trainingTitle = trainingTitle; }
 
-    public LocalDate getTrainingStartDate() { return trainingStartDate; }
-    public void setTrainingStartDate(LocalDate trainingStartDate) { this.trainingStartDate = trainingStartDate; }
+    public LocalDate getStartDate() { return startDate; }
+    public void setStartDate(LocalDate startDate) { this.startDate = startDate; }
 
-    public LocalDate getTrainingEndDate() { return trainingEndDate; }
-    public void setTrainingEndDate(LocalDate trainingEndDate) { this.trainingEndDate = trainingEndDate; }
+    public LocalDate getEndDate() { return endDate; }
+    public void setEndDate(LocalDate endDate) { this.endDate = endDate; }
 
     public TrainingStatus getStatus() { return status; }
     public void setStatus(TrainingStatus status) { this.status = status; }

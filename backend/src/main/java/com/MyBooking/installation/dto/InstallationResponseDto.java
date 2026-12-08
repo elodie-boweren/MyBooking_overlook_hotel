@@ -1,11 +1,20 @@
 package com.MyBooking.installation.dto;
 
+import com.MyBooking.installation.domain.Installation;
 import com.MyBooking.installation.domain.InstallationType;
+
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.UUID;
 
+/**
+ * IDP-T08 (ADR-0021):
+ * Narrow installation response DTO exposing RFC 9562 UUIDv7 {@code publicId} only
+ * (zero internal {@code BIGINT id}).
+ */
 public class InstallationResponseDto {
-    private Long id;
+
+    private UUID publicId;
     private String name;
     private String description;
     private InstallationType installationType;
@@ -16,13 +25,21 @@ public class InstallationResponseDto {
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
-    // Constructors
     public InstallationResponseDto() {}
 
-    public InstallationResponseDto(Long id, String name, String description, InstallationType installationType,
-                                  Integer capacity, BigDecimal hourlyRate, String currency, String equipment,
-                                  LocalDateTime createdAt, LocalDateTime updatedAt) {
-        this.id = id;
+    public InstallationResponseDto(
+            UUID publicId,
+            String name,
+            String description,
+            InstallationType installationType,
+            Integer capacity,
+            BigDecimal hourlyRate,
+            String currency,
+            String equipment,
+            LocalDateTime createdAt,
+            LocalDateTime updatedAt
+    ) {
+        this.publicId = publicId;
         this.name = name;
         this.description = description;
         this.installationType = installationType;
@@ -34,9 +51,23 @@ public class InstallationResponseDto {
         this.updatedAt = updatedAt;
     }
 
-    // Getters and Setters
-    public Long getId() { return id; }
-    public void setId(Long id) { this.id = id; }
+    public static InstallationResponseDto from(Installation installation) {
+        return new InstallationResponseDto(
+            installation.getPublicId(),
+            installation.getName(),
+            installation.getDescription(),
+            installation.getInstallationType(),
+            installation.getCapacity(),
+            installation.getHourlyRate(),
+            installation.getCurrency(),
+            installation.getEquipment(),
+            installation.getCreatedAt(),
+            installation.getUpdatedAt()
+        );
+    }
+
+    public UUID getPublicId() { return publicId; }
+    public void setPublicId(UUID publicId) { this.publicId = publicId; }
 
     public String getName() { return name; }
     public void setName(String name) { this.name = name; }

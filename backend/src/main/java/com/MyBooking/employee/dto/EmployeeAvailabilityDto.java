@@ -1,24 +1,29 @@
 package com.MyBooking.employee.dto;
 
+import java.util.UUID;
+
+/**
+ * IDP-T09 (ADR-0021): Narrow employee availability DTO exposing dedicated
+ * {@code employeePublicId} ({@code Employee.publicId}).
+ */
 public class EmployeeAvailabilityDto {
-    private Long employeeId;
+
+    private UUID employeePublicId;
     private String employeeName;
     private boolean available;
-    private String reason; // "ACTIVE", "INACTIVE", "IN_TRAINING", "ON_LEAVE"
+    private String reason;
 
-    // Constructors
     public EmployeeAvailabilityDto() {}
 
-    public EmployeeAvailabilityDto(Long employeeId, String employeeName, boolean available, String reason) {
-        this.employeeId = employeeId;
+    public EmployeeAvailabilityDto(UUID employeePublicId, String employeeName, boolean available, String reason) {
+        this.employeePublicId = employeePublicId;
         this.employeeName = employeeName;
         this.available = available;
         this.reason = reason;
     }
 
-    // Getters and Setters
-    public Long getEmployeeId() { return employeeId; }
-    public void setEmployeeId(Long employeeId) { this.employeeId = employeeId; }
+    public UUID getEmployeePublicId() { return employeePublicId; }
+    public void setEmployeePublicId(UUID employeePublicId) { this.employeePublicId = employeePublicId; }
 
     public String getEmployeeName() { return employeeName; }
     public void setEmployeeName(String employeeName) { this.employeeName = employeeName; }

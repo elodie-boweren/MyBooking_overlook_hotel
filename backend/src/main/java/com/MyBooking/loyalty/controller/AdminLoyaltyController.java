@@ -1,8 +1,12 @@
 package com.MyBooking.loyalty.controller;
 
-import com.MyBooking.loyalty.dto.*;
-import com.MyBooking.loyalty.service.LoyaltyService;
 import com.MyBooking.loyalty.domain.LoyaltyTxType;
+import com.MyBooking.loyalty.dto.EarnPointsRequestDto;
+import com.MyBooking.loyalty.dto.LoyaltyAccountResponseDto;
+import com.MyBooking.loyalty.dto.LoyaltyStatisticsDto;
+import com.MyBooking.loyalty.dto.LoyaltyTransactionResponseDto;
+import com.MyBooking.loyalty.dto.RedeemPointsRequestDto;
+import com.MyBooking.loyalty.service.LoyaltyService;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
@@ -12,10 +16,10 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
-import java.math.BigDecimal;
+import java.util.UUID;
 
 /**
- * Controller for loyalty management (Admin access)
+ * IDP-T09 (ADR-0021): Admin loyalty management controller using RFC 9562 UUIDv7 identifiers.
  */
 @RestController
 @RequestMapping("/api/admin/loyalty")
@@ -29,148 +33,81 @@ public class AdminLoyaltyController {
         this.loyaltyService = loyaltyService;
     }
 
-    // ==================== ADMIN LOYALTY ACCOUNT ENDPOINTS ====================
-
-    /**
-     * ADMIN: Get all loyalty accounts
-     */
     @GetMapping("/accounts")
     public ResponseEntity<Page<LoyaltyAccountResponseDto>> getAllLoyaltyAccounts(Pageable pageable) {
-        Page<LoyaltyAccountResponseDto> accounts = loyaltyService.getAllLoyaltyAccountsAsDto(pageable);
-        return ResponseEntity.ok(accounts);
+        return ResponseEntity.ok(loyaltyService.getAllLoyaltyAccountsAsDto(pageable));
     }
 
-    /**
-     * ADMIN: Get loyalty account by ID
-     */
-    @GetMapping("/accounts/{accountId}")
-    public ResponseEntity<LoyaltyAccountResponseDto> getLoyaltyAccountById(@PathVariable Long accountId) {
-        LoyaltyAccountResponseDto response = loyaltyService.getLoyaltyAccountByIdAsDto(accountId);
-        return ResponseEntity.ok(response);
+    @GetMapping("/accounts/{accountPublicId}")
+    public ResponseEntity<LoyaltyAccountResponseDto> getLoyaltyAccountByPublicId(@PathVariable UUID accountPublicId) {
+        return ResponseEntity.ok(loyaltyService.getLoyaltyAccountByPublicIdAsDto(accountPublicId));
     }
 
-    /**
-     * ADMIN: Get loyalty account by user ID
-     */
-    @GetMapping("/accounts/user/{userId}")
-    public ResponseEntity<LoyaltyAccountResponseDto> getLoyaltyAccountByUserId(@PathVariable Long userId) {
-        LoyaltyAccountResponseDto response = loyaltyService.getLoyaltyAccountByUserIdAsDto(userId);
-        return ResponseEntity.ok(response);
+    @GetMapping("/accounts/user/{userPublicId}")
+    public ResponseEntity<LoyaltyAccountResponseDto> getLoyaltyAccountByUserPublicId(@PathVariable UUID userPublicId) {
+        return ResponseEntity.ok(loyaltyService.getLoyaltyAccountByUserPublicIdAsDto(userPublicId));
     }
 
-    /**
-     * ADMIN: Delete loyalty account
-     */
-    @DeleteMapping("/accounts/{accountId}")
-    public ResponseEntity<Void> deleteLoyaltyAccount(@PathVariable Long accountId) {
-        loyaltyService.deleteLoyaltyAccountAsDto(accountId);
+    @DeleteMapping("/accounts/{accountPublicId}")
+    public ResponseEntity<Void> deleteLoyaltyAccount(@PathVariable UUID accountPublicId) {
+        loyaltyService.deleteLoyaltyAccountByPublicId(accountPublicId);
         return ResponseEntity.noContent().build();
     }
 
-    /**
-     * ADMIN: Get accounts with high balance
-     */
     @GetMapping("/accounts/high-balance")
     public ResponseEntity<Page<LoyaltyAccountResponseDto>> getAccountsWithHighBalance(
             @RequestParam(defaultValue = "1000") Integer threshold,
             Pageable pageable) {
-        Page<LoyaltyAccountResponseDto> accounts = loyaltyService.getAccountsWithHighBalanceAsDto(threshold, pageable);
-        return ResponseEntity.ok(accounts);
+        return ResponseEntity.ok(loyaltyService.getAccountsWithHighBalanceAsDto(threshold, pageable));
     }
 
-    /**
-     * ADMIN: Get accounts with zero balance
-     */
     @GetMapping("/accounts/zero-balance")
     public ResponseEntity<Page<LoyaltyAccountResponseDto>> getAccountsWithZeroBalance(Pageable pageable) {
-        Page<LoyaltyAccountResponseDto> accounts = loyaltyService.getAccountsWithZeroBalanceAsDto(pageable);
-        return ResponseEntity.ok(accounts);
+        return ResponseEntity.ok(loyaltyService.getAccountsWithZeroBalanceAsDto(pageable));
     }
 
-    // ==================== ADMIN LOYALTY TRANSACTION ENDPOINTS ====================
-
-    /**
-     * ADMIN: Get all transactions
-     */
     @GetMapping("/transactions")
     public ResponseEntity<Page<LoyaltyTransactionResponseDto>> getAllTransactions(Pageable pageable) {
-        Page<LoyaltyTransactionResponseDto> transactions = loyaltyService.getAllTransactionsAsDto(pageable);
-        return ResponseEntity.ok(transactions);
+        return ResponseEntity.ok(loyaltyService.getAllTransactionsAsDto(pageable));
     }
 
-    /**
-     * ADMIN: Get transactions by user ID
-     */
-    @GetMapping("/transactions/user/{userId}")
-    public ResponseEntity<Page<LoyaltyTransactionResponseDto>> getTransactionsByUserId(
-            @PathVariable Long userId,
+    @GetMapping("/transactions/user/{userPublicId}")
+    public ResponseEntity<Page<LoyaltyTransactionResponseDto>> getTransactionsByUserPublicId(
+            @PathVariable UUID userPublicId,
             Pageable pageable) {
-        Page<LoyaltyTransactionResponseDto> transactions = loyaltyService.getTransactionsByUserIdAsDto(userId, pageable);
-        return ResponseEntity.ok(transactions);
+        return ResponseEntity.ok(loyaltyService.getTransactionsByUserPublicIdAsDto(userPublicId, pageable));
     }
 
-    /**
-     * ADMIN: Get high-value transactions
-     */
     @GetMapping("/transactions/high-value")
     public ResponseEntity<Page<LoyaltyTransactionResponseDto>> getHighValueTransactions(
             @RequestParam(defaultValue = "1000") Integer threshold,
             Pageable pageable) {
-        Page<LoyaltyTransactionResponseDto> transactions = loyaltyService.getHighValueTransactionsAsDto(threshold, pageable);
-        return ResponseEntity.ok(transactions);
+        return ResponseEntity.ok(loyaltyService.getHighValueTransactionsAsDto(threshold, pageable));
     }
 
-    /**
-     * ADMIN: Get transactions by type
-     */
     @GetMapping("/transactions/type/{type}")
     public ResponseEntity<Page<LoyaltyTransactionResponseDto>> getTransactionsByType(
             @PathVariable LoyaltyTxType type,
             Pageable pageable) {
-        Page<LoyaltyTransactionResponseDto> transactions = loyaltyService.getTransactionsByTypeAsDto(type, pageable);
-        return ResponseEntity.ok(transactions);
+        return ResponseEntity.ok(loyaltyService.getTransactionsByTypeAsDto(type, pageable));
     }
 
-    /**
-     * ADMIN: Earn points for a user
-     */
     @PostMapping("/earn-points")
-    public ResponseEntity<LoyaltyTransactionResponseDto> earnPoints(
-            @Valid @RequestBody EarnPointsRequestDto request) {
-        LoyaltyTransactionResponseDto response = loyaltyService.earnPointsAsDto(
-                request.getUserId(), request.getAmount(), request.getReason(), request.getReservationId());
+    public ResponseEntity<LoyaltyTransactionResponseDto> earnPoints(@Valid @RequestBody EarnPointsRequestDto request) {
+        LoyaltyTransactionResponseDto response = loyaltyService.earnPointsByPublicIdAsDto(
+            request.getUserPublicId(), request.getAmount(), request.getReason(), request.getReservationPublicId());
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
-    /**
-     * ADMIN: Redeem points for a user
-     */
     @PostMapping("/redeem-points")
-    public ResponseEntity<LoyaltyTransactionResponseDto> redeemPoints(
-            @Valid @RequestBody RedeemPointsRequestDto request) {
-        LoyaltyTransactionResponseDto response = loyaltyService.redeemPointsAsDto(
-                request.getUserId(), request.getPoints(), request.getReason());
+    public ResponseEntity<LoyaltyTransactionResponseDto> redeemPoints(@Valid @RequestBody RedeemPointsRequestDto request) {
+        LoyaltyTransactionResponseDto response = loyaltyService.redeemPointsByUserPublicIdAsDto(
+            request.getUserPublicId(), request.getPoints(), request.getReason());
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
-    // ==================== ADMIN STATISTICS ENDPOINTS ====================
-
-    /**
-     * ADMIN: Get loyalty program statistics
-     */
     @GetMapping("/statistics")
     public ResponseEntity<LoyaltyStatisticsDto> getLoyaltyStatistics() {
-        LoyaltyStatisticsDto statistics = loyaltyService.getLoyaltyStatisticsAsDto();
-        return ResponseEntity.ok(statistics);
-    }
-
-    /**
-     * ADMIN: Calculate points for an amount
-     */
-    @GetMapping("/calculate-points")
-    public ResponseEntity<PointsCalculationDto> calculatePoints(
-            @RequestParam BigDecimal amount) {
-        PointsCalculationDto response = loyaltyService.calculatePointsAsDto(amount);
-        return ResponseEntity.ok(response);
+        return ResponseEntity.ok(loyaltyService.getLoyaltyStatisticsAsDto());
     }
 }

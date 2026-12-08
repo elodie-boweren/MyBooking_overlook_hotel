@@ -59,7 +59,7 @@ export default function AdminFeedbackPage() {
   const filteredFeedbacks = feedbacks.filter(feedback => {
     const matchesSearch = 
       feedback.userName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      feedback.userEmail.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (feedback.userEmail || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
       (feedback.comment || "").toLowerCase().includes(searchTerm.toLowerCase())
     
     const matchesRating = selectedRating === "all" || feedback.rating.toString() === selectedRating
@@ -93,7 +93,7 @@ export default function AdminFeedbackPage() {
 
     setSubmittingReply(true)
     try {
-      await feedbackApi.replyToFeedback(selectedFeedback.id, replyText.trim())
+      await feedbackApi.replyToFeedback(selectedFeedback.publicId, replyText.trim())
       
       toast.success("Reply sent successfully!")
       setIsReplyModalOpen(false)

@@ -19,8 +19,6 @@ import {
 import { COMPONENT_TEMPLATES } from '@/lib/style-constants'
 import { apiClient, API_ENDPOINTS, User as UserType, loyaltyApi, authApi } from '@/lib/api'
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8080/api"
-
 export function UserManagement() {
   const [users, setUsers] = useState<UserType[]>([])
   const [loading, setLoading] = useState(true)
@@ -63,7 +61,8 @@ export function UserManagement() {
       
       // Transform users to the expected format
       const transformedUsers: UserType[] = allUsers.map((user: any) => ({
-        id: user.id,
+        publicId: user.publicId,
+        id: user.publicId,
         firstName: user.firstName || 'Unknown',
         lastName: user.lastName || 'User',
         email: user.email,
@@ -78,22 +77,7 @@ export function UserManagement() {
       setUsers(transformedUsers)
     } catch (error) {
       console.error('Failed to fetch users:', error)
-      // Fallback to realistic data on error
-      const fallbackUsers: UserType[] = [
-        {
-          id: 1,
-          firstName: 'Admin',
-          lastName: 'User',
-          email: 'admin@example.com',
-          phone: '+1 (555) 000-0000',
-          address: '123 Admin Street, Admin City, AC 12345',
-          birthDate: '1990-01-01',
-          role: 'ADMIN',
-          createdAt: '2024-01-01T00:00:00Z',
-          updatedAt: '2024-01-01T00:00:00Z'
-        }
-      ]
-      setUsers(fallbackUsers)
+      setUsers([])
     } finally {
       setLoading(false)
     }
@@ -133,8 +117,8 @@ export function UserManagement() {
     }
   }
 
-  const handleEditUser = (userId: number) => {
-    const user = users.find(u => u.id === userId)
+  const handleEditUser = (userPublicId: string) => {
+    const user = users.find(u => u.publicId === userPublicId)
     if (user) {
       setEditFormData({
         firstName: user.firstName,
@@ -150,8 +134,8 @@ export function UserManagement() {
     }
   }
 
-  const handleDeleteUser = async (userId: number) => {
-    const user = users.find(u => u.id === userId)
+  const handleDeleteUser = async (userPublicId: string) => {
+    const user = users.find(u => u.publicId === userPublicId)
     if (!user) return
 
     const confirmMessage = `Are you sure you want to delete ${user.firstName} ${user.lastName}?\n\nThis action cannot be undone and will permanently remove the user from the system.`
@@ -161,22 +145,9 @@ export function UserManagement() {
     }
 
     try {
-      // Make DELETE request with proper error handling
-      const response = await fetch(`${API_BASE_URL}/auth/users/${userId}`, {
-        method: 'DELETE',
-        headers: {
-          'Authorization': `Bearer ${localStorage.getItem('token')}`,
-          'Content-Type': 'application/json',
-        },
-      })
-
-      if (!response.ok) {
-        const errorText = await response.text()
-        throw new Error(`HTTP ${response.status}: ${errorText}`)
-      }
-      
+      await apiClient.delete(API_ENDPOINTS.ADMIN_USERS.DELETE(userPublicId))
       alert(`User ${user.firstName} ${user.lastName} has been deleted successfully!`)
-      fetchUsers() // Refresh the user list
+      fetchUsers()
     } catch (error: any) {
       console.error('Failed to delete user:', error)
       const errorMessage = error?.message || 'Network error occurred'
@@ -227,9 +198,7 @@ export function UserManagement() {
     try {
       setEditing(true)
 
-      // Create user update data with all required fields
       const userUpdateData = {
-        id: selectedUser.id,
         firstName: editFormData.firstName,
         lastName: editFormData.lastName,
         email: editFormData.email,
@@ -237,13 +206,10 @@ export function UserManagement() {
         address: editFormData.address,
         birthDate: editFormData.birthDate,
         role: editFormData.role,
-        password: 'dummyPassword123!', // Provide a dummy password for update
-        createdAt: selectedUser.createdAt,
-        updatedAt: new Date().toISOString()
       }
 
       // Update the user
-      await apiClient.put(API_ENDPOINTS.ADMIN_USERS.UPDATE(selectedUser.id.toString()), userUpdateData)
+      await apiClient.put(API_ENDPOINTS.ADMIN_USERS.UPDATE(selectedUser.publicId), userUpdateData)
 
       // Reset form and close modal
       setEditFormData({
@@ -406,7 +372,7 @@ export function UserManagement() {
                   variant="outline" 
                   size="sm" 
                   className="flex-1"
-                  onClick={() => handleEditUser(user.id)}
+                  onClick={() => handleEditUser(user.publicId)}
                 >
                   <Edit className="h-4 w-4 mr-2" />
                   Edit
@@ -415,7 +381,7 @@ export function UserManagement() {
                   variant="outline" 
                   size="sm" 
                   className="flex-1"
-                  onClick={() => handleDeleteUser(user.id)}
+                  onClick={() => handleDeleteUser(user.publicId)}
                 >
                   <Trash2 className="h-4 w-4 mr-2" />
                   Delete

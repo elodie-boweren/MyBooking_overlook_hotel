@@ -1,0 +1,12 @@
+# =============================================================================
+# MyBooking — Code Ownership & Security Exception Governance (CICD-008)
+# =============================================================================
+# Any PR modifying the security exception registry, CI policy linters, or
+# GitHub Actions workflows requires explicit review from the repository owner /
+# security reviewer. Self-declared "approver" fields inside exception JSON files
+# are never trusted as authorization on their own.
+# =============================================================================
+/docs/security/exceptions/ @sergey-chukhno
+/scripts/ci/               @sergey-chukhno
+/.github/workflows/        @sergey-chukhno
+/.github/CODEOWNERS        @sergey-chukhno

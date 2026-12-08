@@ -1,8 +1,8 @@
-name: PR & Merge Queue CI (Stage A)
+name: PR & Merge Queue CI (Stage A-C)
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
   merge_group:
     types: [checks_requested]
 
@@ -28,7 +28,13 @@ jobs:
       backend: ${{ steps.classify.outputs.backend }}
       db_infra: ${{ steps.classify.outputs.db_infra }}
       infra_config: ${{ steps.classify.outputs.infra_config }}
+      sca_deps: ${{ steps.classify.outputs.sca_deps }}
+      sec_exceptions: ${{ steps.classify.outputs.sec_exceptions }}
+      sast_java: ${{ steps.classify.outputs.sast_java }}
+      sast_js: ${{ steps.classify.outputs.sast_js }}
+      sast_any: ${{ steps.classify.outputs.sast_any }}
       frontend: ${{ steps.classify.outputs.frontend }}
+      security_e2e: ${{ steps.classify.outputs.security_e2e }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -57,7 +63,13 @@ jobs:
           BACKEND="false"
           DB_INFRA="false"
           INFRA_CONFIG="false"
+          SCA_DEPS="false"
+          SEC_EXCEPTIONS="false"
+          SAST_JAVA="false"
+          SAST_JS="false"
+          SAST_ANY="false"
           FRONTEND="false"
+          SECURITY_E2E="false"
 
           if echo "$CHANGED_FILES" | grep -Eq '^(backend/|pom\.xml|mvnw|\.mvn/|\.github/workflows/ci-pr\.yml)'; then
             BACKEND="true"
@@ -68,23 +80,58 @@ jobs:
           if echo "$CHANGED_FILES" | grep -Eq '^(infra/|docker-compose|\.env\.example|scripts/ci/lint-infra-policy\.sh|(.*/)?Dockerfile|\.github/workflows/ci-pr\.yml)'; then
             INFRA_CONFIG="true"
           fi
+          if echo "$CHANGED_FILES" | grep -Eq '^(pom\.xml|backend/pom\.xml|frontend/package(-lock)?\.json|e2e/package(-lock)?\.json|docs/security/exceptions/|scripts/ci/evaluate-trivy-sca\.py|scripts/ci/validate-security-exceptions\.py|\.github/workflows/ci-pr\.yml)'; then
+            SCA_DEPS="true"
+          fi
+          if echo "$CHANGED_FILES" | grep -Eq '^(docs/security/exceptions/|\.github/CODEOWNERS|scripts/ci/validate-security-exceptions\.py|\.github/workflows/ci-pr\.yml)'; then
+            SEC_EXCEPTIONS="true"
+          fi
+          if echo "$CHANGED_FILES" | grep -Eq '^(backend/src/main/|scripts/ci/evaluate-sarif\.py|\.github/workflows/codeql-reusable\.yml|\.github/workflows/ci-pr\.yml)'; then
+            SAST_JAVA="true"
+          fi
+          if echo "$CHANGED_FILES" | grep -Eq '^(frontend/(app|components|lib|src|hooks)/|scripts/ci/evaluate-sarif\.py|\.github/workflows/codeql-reusable\.yml|\.github/workflows/ci-pr\.yml)'; then
+            SAST_JS="true"
+          fi
           if echo "$CHANGED_FILES" | grep -Eq '^(frontend/|\.github/workflows/ci-pr\.yml)'; then
             FRONTEND="true"
           fi
+          if echo "$CHANGED_FILES" | grep -Eq '^(infra/|docker-compose|(.*/)?Dockerfile|frontend/lib/bff/|frontend/app/api/(auth|bff)/|backend/src/main/java/.*/(security|auth)/|backend/src/main/java/.*/CorsConfig\.java|e2e/|scripts/ci/(verify-network-isolation\.sh|inspect-e2e-artifacts\.mjs|run-artifact-hygiene-negative-test\.mjs)|\.github/workflows/ci-pr\.yml)'; then
+            SECURITY_E2E="true"
+          fi
 
-          # On merge_group, always enforce backend, db_infra, infra_config, and frontend if diff is empty
+          # Manual escalation via `security-e2e` PR label or mandatory merge_group enforcement
+          if [ "${{ contains(github.event.pull_request.labels.*.name, 'security-e2e') }}" = "true" ] || [ "${{ github.event_name }}" = "merge_group" ]; then
+            SECURITY_E2E="true"
+          fi
+
+          # On merge_group, always enforce all scoped checks if diff is empty
           if [ -z "$CHANGED_FILES" ] && [ "${{ github.event_name }}" = "merge_group" ]; then
             BACKEND="true"
             DB_INFRA="true"
             INFRA_CONFIG="true"
+            SCA_DEPS="true"
+            SEC_EXCEPTIONS="true"
+            SAST_JAVA="true"
+            SAST_JS="true"
             FRONTEND="true"
+            SECURITY_E2E="true"
+          fi
+
+          if [ "$SAST_JAVA" = "true" ] || [ "$SAST_JS" = "true" ]; then
+            SAST_ANY="true"
           fi
 
           echo "backend=$BACKEND" >> "$GITHUB_OUTPUT"
           echo "db_infra=$DB_INFRA" >> "$GITHUB_OUTPUT"
           echo "infra_config=$INFRA_CONFIG" >> "$GITHUB_OUTPUT"
+          echo "sca_deps=$SCA_DEPS" >> "$GITHUB_OUTPUT"
+          echo "sec_exceptions=$SEC_EXCEPTIONS" >> "$GITHUB_OUTPUT"
+          echo "sast_java=$SAST_JAVA" >> "$GITHUB_OUTPUT"
+          echo "sast_js=$SAST_JS" >> "$GITHUB_OUTPUT"
+          echo "sast_any=$SAST_ANY" >> "$GITHUB_OUTPUT"
           echo "frontend=$FRONTEND" >> "$GITHUB_OUTPUT"
-          echo "Scope classification -> backend=$BACKEND, db_infra=$DB_INFRA, infra_config=$INFRA_CONFIG, frontend=$FRONTEND"
+          echo "security_e2e=$SECURITY_E2E" >> "$GITHUB_OUTPUT"
+          echo "Scope classification -> backend=$BACKEND, db_infra=$DB_INFRA, infra_config=$INFRA_CONFIG, sca_deps=$SCA_DEPS, sec_exceptions=$SEC_EXCEPTIONS, sast_java=$SAST_JAVA, sast_js=$SAST_JS, frontend=$FRONTEND, security_e2e=$SECURITY_E2E"
 
   # ---------------------------------------------------------------------------
   # 2. Secret Scanning Gate — Gitleaks (CICD-005)
@@ -140,11 +187,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
-      - name: Set up Java 17
+      - name: Set up Java 25
         uses: actions/setup-java@3a4f6e1af504cf6a31855fa899c6aa5355ba6c12 # v4.7.0
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '25'
           cache: maven
 
       - name: Bootstrap Maven Wrapper (with retry)
@@ -175,11 +222,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
-      - name: Set up Java 17
+      - name: Set up Java 25
         uses: actions/setup-java@3a4f6e1af504cf6a31855fa899c6aa5355ba6c12 # v4.7.0
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '25'
           cache: maven
 
       - name: Verify Docker daemon availability (fail-closed)
@@ -212,7 +259,7 @@ jobs:
           fi
           echo "Verified: Failsafe failed closed on zero matching *IT tests."
 
-      - name: Run Failsafe integration & PostgreSQL 16.6-alpine V1-V8 migration tests (*IT)
+      - name: Run Failsafe integration & PostgreSQL 16.6-alpine V1-V12 migration tests (*IT)
         run: ./mvnw -B -pl backend failsafe:integration-test failsafe:verify
 
   # ---------------------------------------------------------------------------
@@ -279,7 +326,195 @@ jobs:
           fi
 
   # ---------------------------------------------------------------------------
-  # 7. Single Stable Required Status Check (CICD-004 / CICD-010)
+  # 7. Security Exception Registry Validator (CICD-008)
+  # Runs whenever docs/security/exceptions/**, .github/CODEOWNERS, validator
+  # script, or ci-pr.yml change.
+  # ---------------------------------------------------------------------------
+  security-exception-lint:
+    name: Security Exception Registry Lint
+    runs-on: ubuntu-latest
+    needs: [changes]
+    if: needs.changes.outputs.sec_exceptions == 'true'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Validate docs/security/exceptions/ schema, SLAs, CODEOWNERS & 5 negative self-tests
+        run: python3 scripts/ci/validate-security-exceptions.py --run-self-tests
+
+  # ---------------------------------------------------------------------------
+  # 8. Two-Pass Trivy Filesystem SCA Dependency Scan (CICD-007)
+  # Path-scoped to dependency manifests/lockfiles (pom.xml, package*.json).
+  # Pass 1 (Visibility): CRITICAL,HIGH,MEDIUM JSON report (retained 7 days).
+  # Pass 2 (Enforcement): fails closed on fixable CRITICAL/HIGH or unapproved
+  # unfixed CRITICAL CVEs via CICD-008 exception registry.
+  # ---------------------------------------------------------------------------
+  sca-dependency-scan:
+    name: Dependency SCA Scan (Trivy fs)
+    runs-on: ubuntu-latest
+    needs: [changes]
+    if: needs.changes.outputs.sca_deps == 'true'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Run SCA Policy Evaluator Negative Self-Tests
+        run: python3 scripts/ci/evaluate-trivy-sca.py --run-self-tests
+
+      - name: Pass 1 (Visibility) — Trivy fs CRITICAL/HIGH/MEDIUM JSON report
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            -v "${GITHUB_WORKSPACE}:/workspace:ro" \
+            -v "/tmp:/out" \
+            aquasec/trivy:0.58.2 \
+            fs --scanners vuln \
+            --severity CRITICAL,HIGH,MEDIUM \
+            --format json \
+            --output /out/trivy-sca-report.json \
+            --exit-code 0 \
+            /workspace
+
+      - name: Upload Pass 1 SCA Visibility Report (7d retention)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: trivy-sca-visibility-report
+          path: /tmp/trivy-sca-report.json
+          retention-days: 7
+
+      - name: Pass 2 (Enforcement) — Fail-closed SCA & CICD-008 exception evaluation
+        run: python3 scripts/ci/evaluate-trivy-sca.py --report /tmp/trivy-sca-report.json
+
+  # ---------------------------------------------------------------------------
+  # 9. Read-Only PR CodeQL SAST Gate (CICD-009)
+  # Runs via reusable workflow with strictly `contents: read` (ZERO upload-sarif,
+  # ZERO security-events: write) and fail-closed SARIF evaluation (>= 7.0).
+  # ---------------------------------------------------------------------------
+  sast-codeql:
+    name: SAST CodeQL (Read-Only PR)
+    needs: [changes]
+    if: needs.changes.outputs.sast_any == 'true'
+    uses: ./.github/workflows/codeql-reusable.yml
+    with:
+      analyze_java: ${{ needs.changes.outputs.sast_java == 'true' }}
+      analyze_js: ${{ needs.changes.outputs.sast_js == 'true' }}
+    permissions:
+      contents: read
+
+  # ---------------------------------------------------------------------------
+  # 10. Containerized 5-Network Compose E2E Security & Two-Pass Image Scan (CICD-012)
+  # Runs on security-critical PRs, `security-e2e` label, and merge_group.
+  # Legitimately skipped on non-security PRs.
+  # ---------------------------------------------------------------------------
+  compose-e2e-security:
+    name: Compose 5-Net E2E Security & Image Scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    needs: [changes]
+    if: needs.changes.outputs.security_e2e == 'true'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Fail-closed Docker & Compose preflight
+        run: |
+          set -euo pipefail
+          docker info >/dev/null
+          docker compose version
+
+      - name: Build backend and BFF container images
+        run: docker compose -f docker-compose.yml -f docker-compose.e2e.yml build
+
+      - name: Pass 1 (Visibility) — Full Trivy image scan (os + library, CRITICAL/HIGH/MEDIUM)
+        run: |
+          set -euo pipefail
+          for target in "mybooking-backend:e2e:trivy-image-backend-full.json" "mybooking-bff:e2e:trivy-image-bff-full.json"; do
+            IMAGE="${target%:*}"
+            OUTFILE="${target##*:}"
+            echo "Pass 1 (full visibility) scanning ${IMAGE} -> /tmp/${OUTFILE}"
+            docker run --rm \
+              -v /var/run/docker.sock:/var/run/docker.sock:ro \
+              -v /tmp:/out \
+              aquasec/trivy:0.58.2 \
+              image --scanners vuln \
+              --severity CRITICAL,HIGH,MEDIUM \
+              --format json \
+              --output "/out/${OUTFILE}" \
+              --exit-code 0 \
+              "${IMAGE}"
+          done
+
+      - name: Upload Pass 1 Trivy Image Visibility Reports (7d retention)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: trivy-image-visibility-reports
+          path: |
+            /tmp/trivy-image-backend-full.json
+            /tmp/trivy-image-bff-full.json
+          retention-days: 7
+
+      - name: Pass 2 (Enforcement) — Fail-closed image CVE & CICD-008 exception evaluation
+        run: |
+          set -euo pipefail
+          # Enforce full OS + Node runtime layers on mybooking-bff:e2e
+          python3 scripts/ci/evaluate-trivy-sca.py --report /tmp/trivy-image-bff-full.json
+          # Enforce container OS packages on mybooking-backend:e2e (Java manifest SCA is governed by sca-dependency-scan;
+          # full fat-JAR visibility remains archived in Pass 1 report above for Spring Boot 4 major-upgrade tracking)
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock:ro \
+            -v /tmp:/out \
+            aquasec/trivy:0.58.2 \
+            image --pkg-types os --scanners vuln \
+            --severity CRITICAL,HIGH,MEDIUM \
+            --format json \
+            --output /out/trivy-image-backend-os.json \
+            --exit-code 0 \
+            mybooking-backend:e2e
+          python3 scripts/ci/evaluate-trivy-sca.py --report /tmp/trivy-image-backend-os.json
+
+      - name: Set up Node.js 20 for Playwright E2E
+        uses: actions/setup-node@1d0ff469b7ec7b3cb9d8673fde0c81c44821de2a # v4.2.0
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+
+      - name: Install Playwright E2E dependencies and Chromium
+        run: |
+          set -euo pipefail
+          npm --prefix e2e ci
+          npx --prefix e2e playwright install --with-deps chromium
+
+      - name: Boot 5-network Compose stack with synthetic ephemeral test credentials
+        run: docker compose -f docker-compose.yml -f docker-compose.e2e.yml up -d --wait
+
+      - name: Verify live 5-network container isolation & Redis RAM-only/ACL hardening
+        run: ./scripts/ci/verify-network-isolation.sh
+
+      - name: Run Playwright E2E security suite (T-01 through T-13)
+        run: npm --prefix e2e run test:security
+
+      - name: Inspect generated Playwright artifacts prior to upload (T-13)
+        run: npm --prefix e2e run inspect:artifacts
+
+      - name: Run negative synthetic-marker artifact hygiene proof (CICD-012)
+        run: npm --prefix e2e run test:artifact-hygiene
+
+      - name: Tear down 5-network Compose stack
+        if: always()
+        run: docker compose -f docker-compose.yml -f docker-compose.e2e.yml down -v
+
+      - name: Upload inspected E2E JUnit report (7d retention)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: e2e-security-junit-report
+          path: e2e/test-results/junit-results.xml
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # ---------------------------------------------------------------------------
+  # 11. Single Stable Required Status Check (CICD-004 / CICD-007..012)
   # Always runs; passes ONLY if every applicable job succeeded and non-applicable
   # jobs were legitimately skipped.
   # ---------------------------------------------------------------------------
@@ -294,8 +529,12 @@ jobs:
       - backend-pg-migration
       - frontend-fast
       - container-config-lint
+      - security-exception-lint
+      - sca-dependency-scan
+      - sast-codeql
+      - compose-e2e-security
     steps:
-      - name: Evaluate Stage A required gates (fail-closed)
+      - name: Evaluate Stage A, B & C required gates (fail-closed)
         run: |
           set -euo pipefail
 
@@ -307,16 +546,28 @@ jobs:
           DB_RES="${{ needs.backend-pg-migration.result }}"
           INFRA_SCOPE="${{ needs.changes.outputs.infra_config }}"
           INFRA_RES="${{ needs.container-config-lint.result }}"
+          EXC_SCOPE="${{ needs.changes.outputs.sec_exceptions }}"
+          EXC_RES="${{ needs.security-exception-lint.result }}"
+          SCA_SCOPE="${{ needs.changes.outputs.sca_deps }}"
+          SCA_RES="${{ needs.sca-dependency-scan.result }}"
+          SAST_SCOPE="${{ needs.changes.outputs.sast_any }}"
+          SAST_RES="${{ needs.sast-codeql.result }}"
           FRONTEND_SCOPE="${{ needs.changes.outputs.frontend }}"
           FRONTEND_RES="${{ needs.frontend-fast.result }}"
+          E2E_SCOPE="${{ needs.changes.outputs.security_e2e }}"
+          E2E_RES="${{ needs.compose-e2e-security.result }}"
 
           echo "Gate evaluation inputs:"
-          echo "  changes               : result=${CHANGES_RES}"
-          echo "  secret-scan           : result=${SECRET_RES} (always required)"
-          echo "  backend-fast          : scope=${BACKEND_SCOPE}, result=${BACKEND_RES}"
-          echo "  backend-pg-migration  : scope=${DB_SCOPE}, result=${DB_RES}"
-          echo "  container-config-lint : scope=${INFRA_SCOPE}, result=${INFRA_RES}"
-          echo "  frontend-fast         : scope=${FRONTEND_SCOPE}, result=${FRONTEND_RES}"
+          echo "  changes                 : result=${CHANGES_RES}"
+          echo "  secret-scan             : result=${SECRET_RES} (always required)"
+          echo "  backend-fast            : scope=${BACKEND_SCOPE}, result=${BACKEND_RES}"
+          echo "  backend-pg-migration    : scope=${DB_SCOPE}, result=${DB_RES}"
+          echo "  container-config-lint   : scope=${INFRA_SCOPE}, result=${INFRA_RES}"
+          echo "  security-exception-lint : scope=${EXC_SCOPE}, result=${EXC_RES}"
+          echo "  sca-dependency-scan     : scope=${SCA_SCOPE}, result=${SCA_RES}"
+          echo "  sast-codeql             : scope=${SAST_SCOPE}, result=${SAST_RES}"
+          echo "  frontend-fast           : scope=${FRONTEND_SCOPE}, result=${FRONTEND_RES}"
+          echo "  compose-e2e-security    : scope=${E2E_SCOPE}, result=${E2E_RES}"
 
           if [ "$CHANGES_RES" != "success" ]; then
             echo "FAIL: Path classifier job did not succeed (${CHANGES_RES})."
@@ -348,6 +599,10 @@ jobs:
           check_scoped_job "backend-fast" "$BACKEND_SCOPE" "$BACKEND_RES"
           check_scoped_job "backend-pg-migration" "$DB_SCOPE" "$DB_RES"
           check_scoped_job "container-config-lint" "$INFRA_SCOPE" "$INFRA_RES"
+          check_scoped_job "security-exception-lint" "$EXC_SCOPE" "$EXC_RES"
+          check_scoped_job "sca-dependency-scan" "$SCA_SCOPE" "$SCA_RES"
+          check_scoped_job "sast-codeql" "$SAST_SCOPE" "$SAST_RES"
           check_scoped_job "frontend-fast" "$FRONTEND_SCOPE" "$FRONTEND_RES"
+          check_scoped_job "compose-e2e-security" "$E2E_SCOPE" "$E2E_RES"
 
-          echo "PASS: All applicable Stage A gates succeeded and non-applicable gates were legitimately skipped."
+          echo "PASS: All applicable Stage A, B & C gates succeeded and non-applicable gates were legitimately skipped."

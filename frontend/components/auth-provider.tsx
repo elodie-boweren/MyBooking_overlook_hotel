@@ -1,112 +1,178 @@
 "use client"
 
-import { createContext, useContext, useState, useEffect, type ReactNode } from "react"
-import { authApi } from "@/lib/api"
-import type { User } from "@/lib/api"
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react"
+import { setCsrfToken } from "@/lib/csrf-memory"
+
+export type UserRole = "CLIENT" | "EMPLOYEE" | "ADMIN"
+
+export interface AuthUser {
+  publicId: string
+  email: string
+  firstName: string
+  lastName: string
+  role: UserRole
+  department?: string
+  phone?: string
+  address?: string
+  birthDate?: string
+  dateOfBirth?: string
+  city?: string
+  country?: string
+  postalCode?: string
+  createdAt?: string
+  updatedAt?: string
+}
 
 interface AuthContextType {
-  user: User | null
-  login: (email: string, password: string) => Promise<boolean>
-  register: (firstName: string, lastName: string, email: string, password: string) => Promise<boolean>
-  logout: () => void
+  user: AuthUser | null
+  csrfToken: string | null
   isLoading: boolean
   isAuthenticated: boolean
+  login: (returnTo?: string) => void
+  register: (returnTo?: string) => void
+  logout: () => Promise<void>
+  refreshAuth: () => Promise<void>
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(null)
+  const [user, setUser] = useState<AuthUser | null>(null)
+  const [csrfToken, setLocalCsrfToken] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(true)
 
-  useEffect(() => {
-    // Check for existing session
-    const initializeAuth = async () => {
-      try {
-        const token = localStorage.getItem('token')
-        const userStr = localStorage.getItem('user')
-        
-        if (token && userStr) {
-          const user = JSON.parse(userStr)
-          setUser(user)
-          
-          // Optionally verify token is still valid by fetching user profile
-          // For now, we'll trust the stored user data to avoid unnecessary API calls
-          try {
-            // Only verify if we're in development or if the token is old
-            const tokenAge = Date.now() - (user.createdAt ? new Date(user.createdAt).getTime() : 0)
-            if (tokenAge > 24 * 60 * 60 * 1000) { // 24 hours
-              const response = await authApi.getProfile()
-              setUser(response)
-            }
-          } catch (error) {
-            console.log('Token verification failed, but keeping user logged in')
-            // Don't clear the session immediately, let the user try to use the app
-          }
-        }
-      } catch (error) {
-        console.error('Auth initialization error:', error)
-        setUser(null)
-      } finally {
-        setIsLoading(false)
-      }
-    }
-
-    initializeAuth()
+  const clearAuthState = useCallback(() => {
+    setUser(null)
+    setLocalCsrfToken(null)
+    setCsrfToken(null)
   }, [])
 
-  const login = async (email: string, password: string): Promise<boolean> => {
+  const refreshAuth = useCallback(async () => {
     setIsLoading(true)
     try {
-      const response = await authApi.login({ email, password })
-      
-      // Store token and user data
-      localStorage.setItem('token', response.token)
-      localStorage.setItem('user', JSON.stringify(response.user))
-      
-      setUser(response.user)
-      return true
-    } catch (error) {
-      console.error('Login error:', error)
-      return false
-    } finally {
-      setIsLoading(false)
-    }
-  }
-
-  const register = async (firstName: string, lastName: string, email: string, password: string): Promise<boolean> => {
-    setIsLoading(true)
-    try {
-      const response = await authApi.register({
-        firstName,
-        lastName,
-        email,
-        password
+      const sessionRes = await fetch("/api/auth/session", {
+        method: "GET",
+        credentials: "include",
+        cache: "no-store",
       })
-      
-      // Auto-login after registration
-      return await login(email, password)
-    } catch (error) {
-      console.error('Registration error:', error)
-      return false
+
+      if (!sessionRes.ok) {
+        clearAuthState()
+        return
+      }
+
+      const sessionData = (await sessionRes.json()) as {
+        authenticated?: boolean
+        csrfToken?: string
+      }
+
+      if (!sessionData.authenticated || !sessionData.csrfToken) {
+        clearAuthState()
+        return
+      }
+
+      setLocalCsrfToken(sessionData.csrfToken)
+      setCsrfToken(sessionData.csrfToken)
+
+      const meRes = await fetch("/api/bff/auth/me", {
+        method: "GET",
+        credentials: "include",
+        cache: "no-store",
+      })
+
+      if (!meRes.ok) {
+        clearAuthState()
+        return
+      }
+
+      const profile = (await meRes.json()) as AuthUser
+      setUser(profile)
+    } catch {
+      clearAuthState()
     } finally {
       setIsLoading(false)
     }
-  }
+  }, [clearAuthState])
 
-  const logout = () => {
-    setUser(null)
-    localStorage.removeItem("user")
-    localStorage.removeItem("token")
-  }
+  useEffect(() => {
+    void refreshAuth()
+  }, [refreshAuth])
 
-  return <AuthContext.Provider value={{ user, login, register, logout, isLoading, isAuthenticated: !!user }}>{children}</AuthContext.Provider>
+  const login = useCallback((returnTo = "/rooms") => {
+    const url = `/api/auth/login?returnTo=${encodeURIComponent(returnTo)}`
+    window.location.assign(url)
+  }, [])
+
+  const register = useCallback((returnTo = "/rooms") => {
+    const url = `/api/auth/login?screen_hint=register&returnTo=${encodeURIComponent(returnTo)}`
+    window.location.assign(url)
+  }, [])
+
+  const logout = useCallback(async () => {
+    const token = csrfToken
+    clearAuthState()
+
+    try {
+      const res = await fetch("/api/auth/logout", {
+        method: "POST",
+        credentials: "include",
+        cache: "no-store",
+        headers: token ? { "X-CSRF-Token": token } : undefined,
+      })
+
+      if (res.ok) {
+        const data = (await res.json()) as { logoutUrl?: string }
+        if (data.logoutUrl) {
+          window.location.assign(data.logoutUrl)
+          return
+        }
+      }
+    } catch {
+      // Fallback to local login page if BFF logout call fails
+    }
+
+    window.location.assign("/login")
+  }, [csrfToken, clearAuthState])
+
+  return (
+    <AuthContext.Provider
+      value={{
+        user,
+        csrfToken,
+        isLoading,
+        isAuthenticated: !!user,
+        login,
+        register,
+        logout,
+        refreshAuth,
+      }}
+    >
+      {children}
+    </AuthContext.Provider>
+  )
 }
 
-export function useAuth() {
+export function useAuth(): AuthContextType {
   const context = useContext(AuthContext)
   if (context === undefined) {
     throw new Error("useAuth must be used within an AuthProvider")
   }
   return context
+}
+
+export function useHasRole(role: UserRole): boolean {
+  const { user, isAuthenticated } = useAuth()
+  return isAuthenticated && user?.role === role
+}
+
+export function useIsClient(): boolean {
+  return useHasRole("CLIENT")
+}
+
+export function useIsEmployee(): boolean {
+  return useHasRole("EMPLOYEE")
+}
+
+export function useIsAdmin(): boolean {
+  return useHasRole("ADMIN")
 }

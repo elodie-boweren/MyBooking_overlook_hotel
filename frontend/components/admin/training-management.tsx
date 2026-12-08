@@ -69,7 +69,7 @@ export default function AdminTrainingManagement() {
       
       // Load employee trainings for the first training if available
       if (trainingsResponse && trainingsResponse.content.length > 0) {
-        loadEmployeeTrainings(trainingsResponse.content[0].id)
+        loadEmployeeTrainings(trainingsResponse.content[0].publicId)
       }
       
       // Load all employee trainings for statistics after a short delay
@@ -85,11 +85,9 @@ export default function AdminTrainingManagement() {
     }
   }
 
-  const loadEmployeeTrainings = async (trainingId: number) => {
+  const loadEmployeeTrainings = async (trainingPublicId: string) => {
     try {
-      // Since we can't get employee trainings by training ID directly,
-      // we'll filter from all employee trainings
-      const filteredTrainings = allEmployeeTrainings.filter(et => et.trainingId === trainingId)
+      const filteredTrainings = allEmployeeTrainings.filter(et => et.trainingPublicId === trainingPublicId)
       setEmployeeTrainings(filteredTrainings)
     } catch (error) {
       console.error("Error loading employee trainings:", error)
@@ -211,8 +209,8 @@ export default function AdminTrainingManagement() {
 
     try {
       const request: EmployeeTrainingCreateRequest = {
-        employeeId: selectedEmployee.userId,
-        trainingId: selectedTraining.id
+        employeePublicId: selectedEmployee.employeePublicId,
+        trainingPublicId: selectedTraining.publicId
       }
       
       console.log("Assignment request:", request)
@@ -235,7 +233,7 @@ export default function AdminTrainingManagement() {
   const handleUpdateTrainingStatus = async (employeeTraining: EmployeeTraining, newStatus: "ASSIGNED" | "IN_PROGRESS" | "COMPLETED") => {
     try {
       const request: UpdateTrainingStatusRequest = { status: newStatus }
-      await adminTrainingApi.updateTrainingStatus(employeeTraining.employeeId, employeeTraining.trainingId, request)
+      await adminTrainingApi.updateTrainingStatus(employeeTraining.employeePublicId, employeeTraining.trainingPublicId, request)
       
       toast.success(`Training status updated to ${newStatus}`)
       await loadData()
@@ -398,14 +396,12 @@ export default function AdminTrainingManagement() {
                 <Label htmlFor="training-select">Training Program</Label>
                 <select
                   id="training-select"
-                  value={selectedTraining?.id || ""}
+                  value={selectedTraining?.publicId || ""}
                   onChange={(e) => {
-                    const training = trainings.find(t => t.id.toString() === e.target.value)
+                    const training = trainings.find(t => t.publicId === e.target.value)
                     setSelectedTraining(training || null)
-                    // Load employee trainings for the selected training
                     if (training) {
-                      // Filter from already loaded all employee trainings
-                      const filteredTrainings = allEmployeeTrainings.filter(et => et.trainingId === training.id)
+                      const filteredTrainings = allEmployeeTrainings.filter(et => et.trainingPublicId === training.publicId)
                       setEmployeeTrainings(filteredTrainings)
                     } else {
                       setEmployeeTrainings([])
@@ -417,7 +413,7 @@ export default function AdminTrainingManagement() {
                     Select a training program
                   </option>
                   {trainings.map((training) => (
-                    <option key={training.id} value={training.id}>
+                    <option key={training.publicId} value={training.publicId}>
                       {training.title}
                     </option>
                   ))}
@@ -428,11 +424,9 @@ export default function AdminTrainingManagement() {
                 <Label htmlFor="employee-select">Employee</Label>
                 <select
                   id="employee-select"
-                  value={selectedEmployee?.userId || ""}
+                  value={selectedEmployee?.employeePublicId || ""}
                   onChange={(e) => {
-                    console.log("Employee selection changed:", e.target.value)
-                    const employee = employees.find(emp => emp.userId.toString() === e.target.value)
-                    console.log("Found employee:", employee)
+                    const employee = employees.find(emp => emp.employeePublicId === e.target.value)
                     setSelectedEmployee(employee || null)
                   }}
                   className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
@@ -442,7 +436,7 @@ export default function AdminTrainingManagement() {
                     {isLoadingEmployees ? 'Loading employees...' : 'Select an employee'}
                   </option>
                   {employees.map((employee) => (
-                    <option key={employee.userId} value={employee.userId}>
+                    <option key={employee.employeePublicId} value={employee.employeePublicId}>
                       {employee.firstName} {employee.lastName} ({employee.email})
                     </option>
                   ))}
@@ -527,13 +521,13 @@ export default function AdminTrainingManagement() {
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {trainings.map((training) => (
               <Card 
-                key={training.id} 
+                key={training.publicId} 
                 className={`cursor-pointer transition-colors ${
-                  selectedTraining?.id === training.id ? 'ring-2 ring-primary' : 'hover:bg-muted'
+                  selectedTraining?.publicId === training.publicId ? 'ring-2 ring-primary' : 'hover:bg-muted'
                 }`}
                 onClick={() => {
                   setSelectedTraining(training)
-                  loadEmployeeTrainings(training.id)
+                  loadEmployeeTrainings(training.publicId)
                 }}
               >
                 <CardHeader className="pb-3">

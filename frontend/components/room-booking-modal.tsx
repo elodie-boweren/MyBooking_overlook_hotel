@@ -71,11 +71,11 @@ export function RoomBookingModal({ room, isOpen, onClose }: RoomBookingModalProp
           .filter(Boolean),
       }
 
-      const response = await fetch("/api/bookings", {
+      const response = await fetch("/api/bff/client/reservations", {
         method: "POST",
+        credentials: "include",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${localStorage.getItem("token")}`,
         },
         body: JSON.stringify(bookingData),
       })

@@ -54,9 +54,9 @@ export default function AdminLeaveManagement() {
     }
   }
 
-  const handleApproveLeaveRequest = async (requestId: number) => {
+  const handleApproveLeaveRequest = async (requestPublicId: string) => {
     try {
-      await adminLeaveApi.approveLeaveRequest(requestId)
+      await adminLeaveApi.approveLeaveRequest(requestPublicId)
       toast.success("Leave request approved successfully")
       loadData() // Refresh data
     } catch (error: any) {
@@ -73,9 +73,9 @@ export default function AdminLeaveManagement() {
     }
   }
 
-  const handleRejectLeaveRequest = async (requestId: number) => {
+  const handleRejectLeaveRequest = async (requestPublicId: string) => {
     try {
-      await adminLeaveApi.rejectLeaveRequest(requestId)
+      await adminLeaveApi.rejectLeaveRequest(requestPublicId)
       toast.success("Leave request rejected successfully")
       loadData() // Refresh data
     } catch (error: any) {
@@ -289,7 +289,7 @@ export default function AdminLeaveManagement() {
                       <div className="flex gap-2">
                         <Button
                           size="sm"
-                          onClick={() => handleApproveLeaveRequest(request.id)}
+                          onClick={() => handleApproveLeaveRequest(request.publicId)}
                           className="bg-green-600 hover:bg-green-700"
                         >
                           <CheckCircle className="h-4 w-4 mr-1" />
@@ -298,7 +298,7 @@ export default function AdminLeaveManagement() {
                         <Button
                           size="sm"
                           variant="destructive"
-                          onClick={() => handleRejectLeaveRequest(request.id)}
+                          onClick={() => handleRejectLeaveRequest(request.publicId)}
                         >
                           <XCircle className="h-4 w-4 mr-1" />
                           Reject

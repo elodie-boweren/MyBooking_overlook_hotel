@@ -119,7 +119,8 @@ export function RoomSearch({ onRoomSelect }: RoomSearchProps) {
       // Fallback to mock data
       const mockRooms: Room[] = [
         {
-          id: 1,
+          publicId: '01950000-0000-7000-8000-000000000101',
+          id: '01950000-0000-7000-8000-000000000101',
           number: '101',
           roomType: 'SINGLE',
           capacity: 1,
@@ -132,7 +133,8 @@ export function RoomSearch({ onRoomSelect }: RoomSearchProps) {
           updatedAt: '2024-01-01T00:00:00Z'
         },
         {
-          id: 2,
+          publicId: '01950000-0000-7000-8000-000000000102',
+          id: '01950000-0000-7000-8000-000000000102',
           number: '102',
           roomType: 'DOUBLE',
           capacity: 2,
@@ -145,7 +147,8 @@ export function RoomSearch({ onRoomSelect }: RoomSearchProps) {
           updatedAt: '2024-01-01T00:00:00Z'
         },
         {
-          id: 3,
+          publicId: '01950000-0000-7000-8000-000000000201',
+          id: '01950000-0000-7000-8000-000000000201',
           number: '201',
           roomType: 'DELUXE',
           capacity: 2,
@@ -158,7 +161,8 @@ export function RoomSearch({ onRoomSelect }: RoomSearchProps) {
           updatedAt: '2024-01-01T00:00:00Z'
         },
         {
-          id: 4,
+          publicId: '01950000-0000-7000-8000-000000000301',
+          id: '01950000-0000-7000-8000-000000000301',
           number: '301',
           roomType: 'FAMILY',
           capacity: 4,
@@ -310,7 +314,8 @@ export function RoomSearch({ onRoomSelect }: RoomSearchProps) {
       // Fallback to mock data
       const mockRooms: Room[] = [
         {
-          id: 1,
+          publicId: '01950000-0000-7000-8000-000000000101',
+          id: '01950000-0000-7000-8000-000000000101',
           number: '101',
           roomType: 'SINGLE',
           capacity: 1,
@@ -323,7 +328,8 @@ export function RoomSearch({ onRoomSelect }: RoomSearchProps) {
           updatedAt: '2024-01-01T00:00:00Z'
         },
         {
-          id: 2,
+          publicId: '01950000-0000-7000-8000-000000000102',
+          id: '01950000-0000-7000-8000-000000000102',
           number: '102',
           roomType: 'DOUBLE',
           capacity: 2,
@@ -336,7 +342,8 @@ export function RoomSearch({ onRoomSelect }: RoomSearchProps) {
           updatedAt: '2024-01-01T00:00:00Z'
         },
         {
-          id: 3,
+          publicId: '01950000-0000-7000-8000-000000000201',
+          id: '01950000-0000-7000-8000-000000000201',
           number: '201',
           roomType: 'DELUXE',
           capacity: 2,

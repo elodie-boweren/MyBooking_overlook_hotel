@@ -2,10 +2,16 @@ package com.MyBooking.employee.dto;
 
 import com.MyBooking.employee.domain.LeaveRequestStatus;
 import java.time.LocalDate;
+import java.util.UUID;
 
+/**
+ * IDP-T09 (ADR-0021): Narrow leave request response DTO exposing RFC 9562 UUIDv7 identifiers only
+ * ({@code publicId}, {@code employeePublicId}).
+ */
 public class LeaveRequestResponseDto {
-    private Long id;
-    private Long employeeId;
+
+    private UUID publicId;
+    private UUID employeePublicId;
     private String employeeName;
     private String employeeEmail;
     private LocalDate fromDate;
@@ -13,13 +19,20 @@ public class LeaveRequestResponseDto {
     private LeaveRequestStatus status;
     private String reason;
 
-    // Constructors
     public LeaveRequestResponseDto() {}
 
-    public LeaveRequestResponseDto(Long id, Long employeeId, String employeeName, String employeeEmail, 
-                                  LocalDate fromDate, LocalDate toDate, LeaveRequestStatus status, String reason) {
-        this.id = id;
-        this.employeeId = employeeId;
+    public LeaveRequestResponseDto(
+            UUID publicId,
+            UUID employeePublicId,
+            String employeeName,
+            String employeeEmail,
+            LocalDate fromDate,
+            LocalDate toDate,
+            LeaveRequestStatus status,
+            String reason
+    ) {
+        this.publicId = publicId;
+        this.employeePublicId = employeePublicId;
         this.employeeName = employeeName;
         this.employeeEmail = employeeEmail;
         this.fromDate = fromDate;
@@ -28,12 +41,11 @@ public class LeaveRequestResponseDto {
         this.reason = reason;
     }
 
-    // Getters and Setters
-    public Long getId() { return id; }
-    public void setId(Long id) { this.id = id; }
+    public UUID getPublicId() { return publicId; }
+    public void setPublicId(UUID publicId) { this.publicId = publicId; }
 
-    public Long getEmployeeId() { return employeeId; }
-    public void setEmployeeId(Long employeeId) { this.employeeId = employeeId; }
+    public UUID getEmployeePublicId() { return employeePublicId; }
+    public void setEmployeePublicId(UUID employeePublicId) { this.employeePublicId = employeePublicId; }
 
     public String getEmployeeName() { return employeeName; }
     public void setEmployeeName(String employeeName) { this.employeeName = employeeName; }

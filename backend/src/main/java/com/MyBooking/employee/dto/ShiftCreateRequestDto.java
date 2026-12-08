@@ -2,29 +2,33 @@ package com.MyBooking.employee.dto;
 
 import jakarta.validation.constraints.NotNull;
 import java.time.LocalDateTime;
+import java.util.UUID;
 
+/**
+ * IDP-T09 (ADR-0021): Narrow shift creation DTO referencing dedicated
+ * {@code employeePublicId} ({@code Employee.publicId}).
+ */
 public class ShiftCreateRequestDto {
-    @NotNull(message = "Employee ID is required")
-    private Long employeeId;
-    
-    @NotNull(message = "Shift start time is required")
+
+    @NotNull(message = "Employee public ID is required")
+    private UUID employeePublicId;
+
+    @NotNull(message = "Start time is required")
     private LocalDateTime startAt;
-    
-    @NotNull(message = "Shift end time is required")
+
+    @NotNull(message = "End time is required")
     private LocalDateTime endAt;
 
-    // Constructors
     public ShiftCreateRequestDto() {}
 
-    public ShiftCreateRequestDto(Long employeeId, LocalDateTime startAt, LocalDateTime endAt) {
-        this.employeeId = employeeId;
+    public ShiftCreateRequestDto(UUID employeePublicId, LocalDateTime startAt, LocalDateTime endAt) {
+        this.employeePublicId = employeePublicId;
         this.startAt = startAt;
         this.endAt = endAt;
     }
 
-    // Getters and Setters
-    public Long getEmployeeId() { return employeeId; }
-    public void setEmployeeId(Long employeeId) { this.employeeId = employeeId; }
+    public UUID getEmployeePublicId() { return employeePublicId; }
+    public void setEmployeePublicId(UUID employeePublicId) { this.employeePublicId = employeePublicId; }
 
     public LocalDateTime getStartAt() { return startAt; }
     public void setStartAt(LocalDateTime startAt) { this.startAt = startAt; }

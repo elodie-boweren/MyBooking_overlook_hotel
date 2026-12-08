@@ -55,36 +55,6 @@ export function DashboardOverview() {
       setLoading(true)
       setError(null)
 
-      // Use the existing API client infrastructure for proper error handling
-      console.log('🔍 DEBUG: Starting API calls...')
-      console.log('API Base URL:', process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8080/api")
-      
-      // Test direct API call to see what's happening
-      try {
-        console.log('🧪 TESTING: Direct API call to reservations...')
-        const testResponse = await fetch('http://localhost:8080/api/admin/reservations?page=0&size=10')
-        console.log('🧪 TEST RESPONSE STATUS:', testResponse.status)
-        if (testResponse.ok) {
-          const testData = await testResponse.json()
-          console.log('🧪 TEST DATA:', testData)
-          console.log('🧪 TEST CONTENT LENGTH:', testData.content?.length || 0)
-        } else {
-          console.log('🧪 TEST FAILED:', testResponse.status, testResponse.statusText)
-        }
-      } catch (testError) {
-        console.log('🧪 TEST ERROR:', testError)
-      }
-      
-      // Test API client call to see what's different
-      try {
-        console.log('🧪 TESTING: API Client call to reservations...')
-        const apiClientResponse = await apiClient.get<PaginatedResponse<any>>('/admin/reservations?page=0&size=10')
-        console.log('🧪 API CLIENT RESPONSE:', apiClientResponse)
-        console.log('🧪 API CLIENT CONTENT LENGTH:', apiClientResponse.content?.length || 0)
-      } catch (apiClientError) {
-        console.log('🧪 API CLIENT ERROR:', apiClientError)
-      }
-      
       const [reservationsData, roomsData, eventsData, loyaltyData, feedbackData, usersData] = await Promise.all([
         // Get reservations data for revenue and occupancy
         apiClient.get<PaginatedResponse<any>>('/admin/reservations?page=0&size=1000')

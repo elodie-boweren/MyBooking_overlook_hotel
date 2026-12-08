@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from 'react'
-import { useAuth } from '@/lib/auth-context'
+import { useAuth } from '@/components/auth-provider'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { 
@@ -44,8 +44,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
   ]
 
   const handleLogout = () => {
-    logout()
-    window.location.href = '/login'
+    void logout()
   }
 
   return (

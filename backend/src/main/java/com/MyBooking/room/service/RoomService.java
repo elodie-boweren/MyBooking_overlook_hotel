@@ -17,6 +17,7 @@ import com.MyBooking.auth.domain.Role;
 import com.MyBooking.auth.repository.UserRepository;
 import com.MyBooking.common.exception.BusinessRuleException;
 import com.MyBooking.common.exception.NotFoundException;
+import com.MyBooking.common.security.HotelSecurityEvaluator;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
@@ -29,6 +30,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 @Service
 @Transactional
@@ -94,6 +96,66 @@ public class RoomService {
     public Room getRoomById(Long roomId) {
         return roomRepository.findById(roomId)
             .orElseThrow(() -> new NotFoundException("Room not found with ID: " + roomId));
+    }
+
+    /**
+     * IDP-T08: Get room by external UUIDv7 {@code publicId} (uniform anti-oracle 404).
+     */
+    @Transactional(readOnly = true)
+    public Room getRoomByPublicId(UUID roomPublicId) {
+        return roomRepository.findByPublicId(roomPublicId)
+            .orElseThrow(HotelSecurityEvaluator::resourceNotFound);
+    }
+
+    /**
+     * IDP-T08: Update room by external UUIDv7 {@code publicId}.
+     */
+    public Room updateRoomByPublicId(
+            UUID roomPublicId,
+            String number,
+            RoomType roomType,
+            BigDecimal price,
+            String currency,
+            Integer capacity,
+            String description,
+            RoomStatus status
+    ) {
+        Room room = getRoomByPublicId(roomPublicId);
+        return updateRoom(room.getId(), number, roomType, price, currency, capacity, description, status);
+    }
+
+    /**
+     * IDP-T08: Soft-delete room by external UUIDv7 {@code publicId}.
+     */
+    public void deleteRoomByPublicId(UUID roomPublicId) {
+        Room room = getRoomByPublicId(roomPublicId);
+        deleteRoom(room.getId());
+    }
+
+    /**
+     * IDP-T08: Update room status by external UUIDv7 {@code publicId}.
+     */
+    public Room updateRoomStatusByPublicId(UUID roomPublicId, RoomStatus newStatus, User updatedBy) {
+        Room room = getRoomByPublicId(roomPublicId);
+        return updateRoomStatus(room.getId(), newStatus, updatedBy);
+    }
+
+    /**
+     * IDP-T08: Check room availability for dates by external UUIDv7 {@code publicId}.
+     */
+    @Transactional(readOnly = true)
+    public boolean isRoomAvailableByPublicId(UUID roomPublicId, LocalDate checkIn, LocalDate checkOut) {
+        Room room = getRoomByPublicId(roomPublicId);
+        return isRoomAvailable(room.getId(), checkIn, checkOut);
+    }
+
+    /**
+     * IDP-T08: Get room availability status string by external UUIDv7 {@code publicId}.
+     */
+    @Transactional(readOnly = true)
+    public String getRoomAvailabilityStatusByPublicId(UUID roomPublicId) {
+        Room room = getRoomByPublicId(roomPublicId);
+        return getRoomAvailabilityStatus(room.getId());
     }
 
     /**

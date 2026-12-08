@@ -1,26 +1,29 @@
 package com.MyBooking.employee.dto;
 
 import java.time.LocalDate;
+import java.util.UUID;
 
+/**
+ * IDP-T09 (ADR-0021): Narrow training response DTO exposing UUIDv7 {@code publicId}.
+ */
 public class TrainingResponseDto {
-    private Long id;
+
+    private UUID publicId;
     private String title;
     private LocalDate startDate;
     private LocalDate endDate;
 
-    // Constructors
     public TrainingResponseDto() {}
 
-    public TrainingResponseDto(Long id, String title, LocalDate startDate, LocalDate endDate) {
-        this.id = id;
+    public TrainingResponseDto(UUID publicId, String title, LocalDate startDate, LocalDate endDate) {
+        this.publicId = publicId;
         this.title = title;
         this.startDate = startDate;
         this.endDate = endDate;
     }
 
-    // Getters and Setters
-    public Long getId() { return id; }
-    public void setId(Long id) { this.id = id; }
+    public UUID getPublicId() { return publicId; }
+    public void setPublicId(UUID publicId) { this.publicId = publicId; }
 
     public String getTitle() { return title; }
     public void setTitle(String title) { this.title = title; }

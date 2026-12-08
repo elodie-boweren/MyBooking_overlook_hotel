@@ -1,9 +1,10 @@
 "use client"
 
-// React hooks for API integration with SWR for caching and state management
+// React hooks for BFF-backed API integration with SWR
 
 import useSWR from "swr"
 import { useState } from "react"
+import { useAuth } from "@/components/auth-provider"
 import {
   apiClient,
   API_ENDPOINTS,
@@ -14,89 +15,14 @@ import {
   type DashboardData,
   type CreateReservationRequest,
   type CreateRoomRequest,
-  type LoginRequest,
-  type LoginResponse,
-  type RegisterRequest,
 } from "./api"
 
-type Booking = Reservation
-type DashboardStats = DashboardData
-type CreateBookingRequest = CreateReservationRequest
-type CreateUserRequest = RegisterRequest
-type AuthResponse = LoginResponse & { refreshToken?: string; user?: User }
-const ENDPOINTS = API_ENDPOINTS as Record<string, any>
+export { useAuth }
 
-// Generic fetcher function for SWR
-const fetcher = <T = any>(url: string): Promise<T> => apiClient.get<T>(url)
+const fetcher = <T = unknown>(url: string): Promise<T> => apiClient.get<T>(url)
 
-// Authentication hooks
-export function useAuth() {
-  const [isLoading, setIsLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  const login = async (credentials: LoginRequest): Promise<AuthResponse | null> => {
-    setIsLoading(true)
-    setError(null)
-
-    try {
-      const response = await apiClient.post<AuthResponse>(API_ENDPOINTS.AUTH.LOGIN, credentials)
-
-      // Store tokens and user data
-      if (typeof window !== "undefined") {
-        localStorage.setItem("token", response.token)
-        if (response.refreshToken) localStorage.setItem("refreshToken", response.refreshToken)
-        if (response.user) localStorage.setItem("user", JSON.stringify(response.user))
-      }
-
-      return response
-    } catch (err) {
-      const errorMessage = err instanceof ApiError ? err.message : "Login failed"
-      setError(errorMessage)
-      return null
-    } finally {
-      setIsLoading(false)
-    }
-  }
-
-  const register = async (userData: RegisterRequest): Promise<boolean> => {
-    setIsLoading(true)
-    setError(null)
-
-    try {
-      await apiClient.post(API_ENDPOINTS.AUTH.REGISTER, userData)
-      return true
-    } catch (err) {
-      const errorMessage = err instanceof ApiError ? err.message : "Registration failed"
-      setError(errorMessage)
-      return false
-    } finally {
-      setIsLoading(false)
-    }
-  }
-
-  const logout = async () => {
-    try {
-      await apiClient.post(ENDPOINTS.AUTH.LOGOUT)
-    } catch (err) {
-      // Continue with logout even if API call fails
-      console.error("Logout API call failed:", err)
-    } finally {
-      // Clear local storage
-      if (typeof window !== "undefined") {
-        localStorage.removeItem("token")
-        localStorage.removeItem("refreshToken")
-        localStorage.removeItem("user")
-      }
-    }
-  }
-
-  return { login, register, logout, isLoading, error }
-}
-
-// Room hooks
 export function useRooms() {
   const { data, error, mutate } = useSWR<Room[]>(API_ENDPOINTS.ROOMS.LIST, fetcher)
-
   return {
     rooms: data,
     isLoading: !error && !data,
@@ -105,9 +31,11 @@ export function useRooms() {
   }
 }
 
-export function useRoom(roomId: string) {
-  const { data, error, mutate } = useSWR<Room>(roomId ? API_ENDPOINTS.ROOMS.GET(roomId) : null, fetcher)
-
+export function useRoom(roomPublicId: string) {
+  const { data, error, mutate } = useSWR<Room>(
+    roomPublicId ? API_ENDPOINTS.ROOMS.GET(roomPublicId) : null,
+    fetcher,
+  )
   return {
     room: data,
     isLoading: !error && !data,
@@ -123,13 +51,10 @@ export function useCreateRoom() {
   const createRoom = async (roomData: CreateRoomRequest): Promise<Room | null> => {
     setIsLoading(true)
     setError(null)
-
     try {
-      const response = await apiClient.post<Room>(ENDPOINTS.ROOMS.CREATE, roomData)
-      return response
+      return await apiClient.post<Room>(API_ENDPOINTS.ADMIN_ROOMS.CREATE, roomData)
     } catch (err) {
-      const errorMessage = err instanceof ApiError ? err.message : "Failed to create room"
-      setError(errorMessage)
+      setError(err instanceof ApiError ? err.message : "Failed to create room")
       return null
     } finally {
       setIsLoading(false)
@@ -139,18 +64,11 @@ export function useCreateRoom() {
   return { createRoom, isLoading, error }
 }
 
-// Booking hooks
-export function useBookings(userId?: string, roomId?: string) {
-  let endpoint = ENDPOINTS.BOOKINGS.LIST
-
-  if (userId) {
-    endpoint = ENDPOINTS.BOOKINGS.USER_BOOKINGS(userId)
-  } else if (roomId) {
-    endpoint = ENDPOINTS.BOOKINGS.ROOM_BOOKINGS(roomId)
-  }
-
-  const { data, error, mutate } = useSWR<Booking[]>(endpoint, fetcher)
-
+export function useMyReservations() {
+  const { data, error, mutate } = useSWR<Reservation[]>(
+    API_ENDPOINTS.CLIENT_RESERVATIONS.MY,
+    fetcher,
+  )
   return {
     bookings: data,
     isLoading: !error && !data,
@@ -163,16 +81,15 @@ export function useCreateBooking() {
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const createBooking = async (bookingData: CreateBookingRequest): Promise<Booking | null> => {
+  const createBooking = async (
+    bookingData: CreateReservationRequest,
+  ): Promise<Reservation | null> => {
     setIsLoading(true)
     setError(null)
-
     try {
-      const response = await apiClient.post<Booking>(ENDPOINTS.BOOKINGS.CREATE, bookingData)
-      return response
+      return await apiClient.post<Reservation>(API_ENDPOINTS.CLIENT_RESERVATIONS.CREATE, bookingData)
     } catch (err) {
-      const errorMessage = err instanceof ApiError ? err.message : "Failed to create booking"
-      setError(errorMessage)
+      setError(err instanceof ApiError ? err.message : "Failed to create booking")
       return null
     } finally {
       setIsLoading(false)
@@ -182,10 +99,8 @@ export function useCreateBooking() {
   return { createBooking, isLoading, error }
 }
 
-// Admin hooks
 export function useDashboardStats() {
-  const { data, error, mutate } = useSWR<DashboardStats>(ENDPOINTS.ADMIN.STATS, fetcher)
-
+  const { data, error, mutate } = useSWR<DashboardData>(API_ENDPOINTS.ANALYTICS.DASHBOARD, fetcher)
   return {
     stats: data,
     isLoading: !error && !data,
@@ -195,8 +110,7 @@ export function useDashboardStats() {
 }
 
 export function useUsers() {
-  const { data, error, mutate } = useSWR<User[]>(ENDPOINTS.USERS.LIST, fetcher)
-
+  const { data, error, mutate } = useSWR<User[]>(API_ENDPOINTS.ADMIN_USERS.ALL, fetcher)
   return {
     users: data,
     isLoading: !error && !data,
@@ -205,30 +119,6 @@ export function useUsers() {
   }
 }
 
-export function useCreateUser() {
-  const [isLoading, setIsLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  const createUser = async (userData: CreateUserRequest): Promise<User | null> => {
-    setIsLoading(true)
-    setError(null)
-
-    try {
-      const response = await apiClient.post<User>(ENDPOINTS.USERS.CREATE, userData)
-      return response
-    } catch (err) {
-      const errorMessage = err instanceof ApiError ? err.message : "Failed to create user"
-      setError(errorMessage)
-      return null
-    } finally {
-      setIsLoading(false)
-    }
-  }
-
-  return { createUser, isLoading, error }
-}
-
-// Generic mutation hooks
 export function useUpdateResource<T>(endpoint: string) {
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -236,13 +126,10 @@ export function useUpdateResource<T>(endpoint: string) {
   const updateResource = async (data: Partial<T>): Promise<T | null> => {
     setIsLoading(true)
     setError(null)
-
     try {
-      const response = await apiClient.put<T>(endpoint, data)
-      return response
+      return await apiClient.put<T>(endpoint, data)
     } catch (err) {
-      const errorMessage = err instanceof ApiError ? err.message : "Update failed"
-      setError(errorMessage)
+      setError(err instanceof ApiError ? err.message : "Update failed")
       return null
     } finally {
       setIsLoading(false)
@@ -259,13 +146,11 @@ export function useDeleteResource() {
   const deleteResource = async (endpoint: string): Promise<boolean> => {
     setIsLoading(true)
     setError(null)
-
     try {
       await apiClient.delete(endpoint)
       return true
     } catch (err) {
-      const errorMessage = err instanceof ApiError ? err.message : "Delete failed"
-      setError(errorMessage)
+      setError(err instanceof ApiError ? err.message : "Delete failed")
       return false
     } finally {
       setIsLoading(false)

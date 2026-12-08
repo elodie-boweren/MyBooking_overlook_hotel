@@ -91,13 +91,13 @@ export default function MyEventsPage() {
   }, [currentPage, statusFilter, eventTypeFilter])
 
   // Handle booking cancellation
-  const handleCancelBooking = async (bookingId: number, eventName: string) => {
+  const handleCancelBooking = async (bookingPublicId: string, eventName: string) => {
     if (!confirm(`Are you sure you want to cancel your booking for "${eventName}"?`)) {
       return
     }
 
     try {
-      await eventBookingApi.cancelBooking(bookingId, "Cancelled by user")
+      await eventBookingApi.cancelBooking(bookingPublicId, "Cancelled by user")
       toast.success("Booking cancelled successfully")
       loadBookings() // Refresh the list
     } catch (error: any) {
@@ -283,7 +283,7 @@ export default function MyEventsPage() {
                         <Button
                           variant="destructive"
                           size="sm"
-                          onClick={() => handleCancelBooking(booking.id, booking.eventName)}
+                          onClick={() => handleCancelBooking(booking.publicId, booking.eventName)}
                         >
                           Cancel Booking
                         </Button>
@@ -292,7 +292,7 @@ export default function MyEventsPage() {
                         <Button
                           variant="outline"
                           size="sm"
-                          onClick={() => handleCancelBooking(booking.id, booking.eventName)}
+                          onClick={() => handleCancelBooking(booking.publicId, booking.eventName)}
                         >
                           Cancel Booking
                         </Button>

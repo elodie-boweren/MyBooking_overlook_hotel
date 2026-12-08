@@ -10,8 +10,9 @@ This document serves as the authoritative architectural baseline and Trello back
 PHASE 01: Repository Consolidation & Test Harness Repair
 PHASE 02: Zero-Trust Security & Authentication Hardening
 PHASE 03: Domain Refactoring & Reservation Core Fixes
-MILESTONE IdP: Keycloak Identity Provider Adoption, Next.js BFF & Public UUIDv7 Architecture
-PHASE 04: Modular Monolith Bounded Contexts & PostgreSQL Schema Isolation
+MILESTONE IdP: Keycloak Identity Provider Adoption, Next.js BFF & Public UUIDv7 Architecture [COMPLETED]
+PHASE 04: Modular Monolith, PostgreSQL Schema Isolation, Platform Modernization & Enterprise Hospitality Suite
+PHASE 04.5 (Pulled Forward): Rust + Tauri v2 Staff/Admin Desktop Workstation (Shared Design System)
 PHASE 05: Transactional Outbox & In-Memory Domain Events
 PHASE 06: C++20 Dynamic Pricing & Yield Engine Integration (gRPC)
 PHASE 07: Go Availability Search & Edge API Gateway (Go + Redis)
@@ -47,17 +48,23 @@ PHASE 15: Kubernetes DevSecOps Deployment & Production Hardening
 * **Deliverables**: Interval overlap tests passing, back-to-back booking support, event pessimistic locking, loyalty non-negative balance and clawback, leave exclusivity, database-level analytics aggregations (ADR/RevPAR/Occupancy), secured announcement REST API, push-down installation availability, 100% passing concurrency stress test suite.
 * **Dependencies**: Phase 02.
 
-### MILESTONE IdP: Keycloak Identity Provider Adoption, Next.js BFF & Public UUIDv7 Architecture
-* **Objective**: Adopt Keycloak as centralized OAuth2/OIDC authority, eliminate browser token storage via Next.js BFF, migrate user credentials with forced password reset, enable asymmetric JWKS token verification with `department` ABAC OIDC claims for department-adaptive dashboards, and implement the Dual-Key Public UUIDv7 pattern (ADR-0021) for defense-in-depth and anti-enumeration.
-* **Scope**: Docker Compose Keycloak deployment, realm-as-code configuration (`mybooking-platform`), user account migration preserving `app_user.id`, `department` OIDC claim mapping, Next.js BFF server routes with encrypted `HttpOnly` session cookies and department-adaptive UI routing, Spring Security Resource Server JWKS integration, `public_id UUID` (UUIDv7) schema and entity integration across core aggregates (`User`, `Room`, `Reservation`, `Feedback`, `Event`), dual-lookup repository support, DTO contract exposure, positive/negative integration tests.
-* **Deliverables**: Self-hosted Keycloak service, asymmetric RS256/ES256 verification, zero `localStorage` tokens, non-enumerable public UUIDv7 endpoints, ADR-0004, ADR-0016, ADR-0021.
+### MILESTONE IdP: Keycloak Identity Provider Adoption, Next.js BFF & Public UUIDv7 Architecture *(COMPLETED — Gate 5 Sign-Off: `docs/signoff-reports/milestone-idp-signoff-report.md`)*
+* **Objective**: Adopt Keycloak as centralized OAuth2/OIDC authority, eliminate browser token storage via Next.js BFF, migrate user credentials cleanly without runtime email auto-linking, enable asymmetric `RS256`-only JWKS token verification with `UserPrincipal` + `HotelSecurityEvaluator` PEP, and implement the Dual-Key Public UUIDv7 pattern (`ADR-0021`) across all 19 Tier A entities (`V9`–`V12`) with CI/CD Stages A–C (`CICD-001`–`CICD-012`).
+* **Scope**: 5-network Docker Compose stack (`kc_db_net`, `bff_idp_net`, `bff_redis_net`, `backend_db_net`, `bff_backend_net`), Keycloak `26.4.0` realm-as-code (`mybooking`), Flyway `V9`–`V12` (`23` JPA entities validated on PostgreSQL `16.6-alpine`), Next.js OIDC BFF with RAM-only Redis + two-operation AES-256-GCM envelope encryption + 21-prefix anti-SSRF proxy + 10s Lua refresh mutex, unified `AuthProvider` cutover, full-stack Playwright `T-01`–`T-13` E2E security suite + artifact hygiene proof, operational security runbooks (`docs/runbooks/idp-operations.md`), and live DR/KEK/session-kill drills.
+* **Deliverables**: Self-hosted Keycloak `26.4.0`, asymmetric `RS256`-only verification, zero `localStorage` tokens, non-enumerable public UUIDv7 endpoints across all 18 controllers, `ci-required-gate` + `stage-c-main.yml`, `ADR-0004`, `ADR-0016`, `ADR-0021`, `SIGNOFF-IDP-001`.
 * **Dependencies**: Phase 03.
 
-### PHASE 04: Modular Monolith Bounded Contexts & PostgreSQL Schema Isolation
-* **Objective**: Separate the monolithic PostgreSQL schema into logical schemas (`auth`, `inventory`, `booking`, `loyalty`, `operations`) via Flyway migrations, reflecting the new externalized credential model, and introduce enterprise hospitality domain capabilities (Multi-Dimensional Feedback & NPS, Banquet Event Orders with seating layouts & turnaround buffers, Housekeeping Room Credits, SOP Checklists & department-routed `EmployeeTask` queues).
-* **Scope**: Flyway DDL scripts (`V9__*`), package-private encapsulation, eliminate cross-domain SQL joins, update Merise documentation (MCD, MLD, MPD in `modelisation/`).
-* **Deliverables**: Isolated schemas, rich hospitality domain aggregate models, ADR-0005, ADR-0017.
-* **Dependencies**: Milestone IdP.
+### PHASE 04: Modular Monolith, PostgreSQL Schema Isolation, Platform Modernization & Enterprise Hospitality Suite
+* **Objective**: Modernize the platform baseline (Java 25 LTS [fallback 21 LTS], Spring Boot 4 / Spring Framework 7, React 19 / Next.js 16), isolate the monolithic PostgreSQL database into **7 logical schemas** (`auth`, `work`, `room`, `booking`, `event`, `loyalty`, `feedback`) via Flyway migrations starting at **`V13__*`**, activate multi-property tenancy (`property`, `employee_property_assignment`), wire granular hospitality RBAC + Keycloak MFA/Passkeys + structured JSON logging end-to-end, execute a full Next.js frontend correctness/security audit with a formal Dual-Mode Enterprise Design System + Mobile-First PWA, and deliver the complete 7-domain enterprise hospitality feature suite (`room`, `booking`, `event`, `work`, `feedback`, `loyalty`, `analytics`) with paired frontend UI visibility.
+* **Scope**: 6 Waves (`docs/roadmap/phase-4-master-plan.md`): Wave 0 Platform Modernization (`P4-W0-*`), Wave 1 PostgreSQL 7-Schema Isolation & ArchUnit Ports (`V13`–`V14`), Wave 2 Multi-Property Tenancy + Granular Hospitality RBAC + Keycloak MFA/Passkeys + Structured JSON Logging (`V15`), Wave 3 Frontend Audit + Dual-Mode Design System + Mobile-First PWA, Wave 4 7-Domain Enterprise Hospitality Features (`V16+`, feature-by-feature spec + paired UI), Wave 5 Merise Docs (`modelisation/` MCD/MLD/MPD), full PG 16.6 + 5-Net E2E Gate & Phase 4 Sign-Off.
+* **Deliverables**: Java 25/21 + Spring Boot 4 + React 19 baseline (`0`-CVE full Trivy backend image), 7 isolated PostgreSQL schemas with ArchUnit boundary enforcement, multi-property & granular RBAC + MFA/Passkeys end-to-end, formal Dual-Mode Design System + Mobile-First Client PWA, full 7-domain enterprise hospitality suite, ADR-0005, ADR-0017.
+* **Dependencies**: Milestone IdP (`SIGNOFF-IDP-001` — Gate 5 Approved).
+
+### PHASE 04.5 (Pulled Forward): Rust + Tauri v2 Staff/Admin Desktop Workstation
+* **Objective**: Decouple Staff & Admin operations from the client web portal into a native Rust + Tauri v2 Desktop Workstation immediately after Phase 4 locks the hospitality APIs and shared Dual-Mode Design System (reusing 100% of Phase 4 React Design System components via Tauri v2 WebView and Keycloak native PKCE).
+* **Scope**: Tauri v2 desktop shell (macOS/Windows/Linux), role-adaptive staff workspaces (Front Desk, Housekeeping, Maintenance, Events/BEO, Revenue/Management), native OIDC PKCE login, desktop packaging. *(Hardware keycard encoder & encrypted offline SQLite cache remain in Phase 14.)*
+* **Deliverables**: Standalone Staff/Admin desktop workstation application, ADR-0004 desktop addendum.
+* **Dependencies**: Phase 04.
 
 ### PHASE 05: Transactional Outbox & In-Memory Domain Events
 * **Objective**: Decouple state mutations from side-effects using the Transactional Outbox pattern and Spring Application Events, enabling automated post-checkout guest review invitations and operational workflow triggers.
@@ -84,7 +91,7 @@ PHASE 15: Kubernetes DevSecOps Deployment & Production Hardening
 * **Dependencies**: Phase 07.
 
 ### PHASE 09: Distributed Event Streaming & Saga Workflows
-* **Objective**: Deploy Apache Kafka cluster and orchestrate distributed transactions using Saga choreography across reservations, payments, and loyalty.
+* **Objective**: Deploy Apache Kafka cluster and orchestrate distributed transactions using Saga choreography across reservations, payments, and loyalty. *(Unlocks dedicated Native Mobile Client App using `mybooking-mobile` Keycloak PKCE once booking, folio, and payment APIs stabilize.)*
 * **Scope**: Microservice #7 (`payment-service`), Microservice #8 (`notification-service`), Kafka topic topology, DLQ retry handler.
 * **Deliverables**: Zero double-booking Saga workflow, compensating transactions, ADR-0009, ADR-0015.
 * **Dependencies**: Phase 08.
@@ -113,11 +120,11 @@ PHASE 15: Kubernetes DevSecOps Deployment & Production Hardening
 * **Deliverables**: Automated housekeeping mission dispatcher, safety kill-switch, ADR-0012.
 * **Dependencies**: Phase 12.
 
-### PHASE 14: Rust + Tauri Desktop Workstation Application
-* **Objective**: Build native desktop workstation application with department-adaptive UI modes (Front Desk, Housekeeping, Maintenance, F&B, Management) and native keycard hardware support.
-* **Scope**: Tauri desktop shell (macOS/Windows/Linux), department-adaptive workspace rendering, encrypted SQLite offline cache, hardware keycard encoder plugin.
-* **Deliverables**: Standalone workstation installer, ADR-0004.
-* **Dependencies**: Phase 13.
+### PHASE 14: Rust + Tauri Desktop Workstation — Hardware Integration & Offline Hardening
+* **Objective**: Extend the Phase 4.5 Rust + Tauri v2 Desktop Workstation with encrypted SQLite offline cache and native keycard hardware encoder plugin support for resilient property operations.
+* **Scope**: Encrypted SQLite offline queue/sync, hardware keycard encoder plugin, production auto-updater & code-signed workstation installers.
+* **Deliverables**: Hardware-enabled offline-resilient workstation installer, ADR-0004.
+* **Dependencies**: Phase 04.5 & Phase 13.
 
 ### PHASE 15: Kubernetes DevSecOps Deployment & Production Hardening
 * **Objective**: Deploy full 13-microservice topology to Kubernetes using Helm charts, SPIFFE/SPIRE mTLS, and end-to-end DevSecOps pipelines.

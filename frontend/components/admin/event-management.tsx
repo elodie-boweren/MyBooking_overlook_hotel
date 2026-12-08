@@ -57,7 +57,7 @@ export default function AdminEventManagement() {
     capacity: 1,
     price: 0,
     currency: "EUR",
-    installationId: 0
+    installationPublicId: ""
   })
 
   useEffect(() => {
@@ -84,7 +84,7 @@ export default function AdminEventManagement() {
 
   const handleCreateEvent = async () => {
     try {
-      if (!formData.name || !formData.startAt || !formData.endAt || !formData.installationId) {
+      if (!formData.name || !formData.startAt || !formData.endAt || !formData.installationPublicId) {
         toast.error("Please fill in all required fields")
         return
       }
@@ -113,10 +113,10 @@ export default function AdminEventManagement() {
         capacity: formData.capacity,
         price: formData.price,
         currency: formData.currency,
-        installationId: formData.installationId
+        installationPublicId: formData.installationPublicId
       }
 
-      await adminEventApi.updateEvent(selectedEvent.id, updateData)
+      await adminEventApi.updateEvent(selectedEvent.publicId, updateData)
       toast.success("Event updated successfully")
       setIsEditDialogOpen(false)
       setSelectedEvent(null)
@@ -128,11 +128,11 @@ export default function AdminEventManagement() {
     }
   }
 
-  const handleDeleteEvent = async (eventId: number) => {
+  const handleDeleteEvent = async (eventPublicId: string) => {
     if (!confirm("Are you sure you want to delete this event?")) return
 
     try {
-      await adminEventApi.deleteEvent(eventId)
+      await adminEventApi.deleteEvent(eventPublicId)
       toast.success("Event deleted successfully")
       loadData()
     } catch (error: any) {
@@ -152,7 +152,7 @@ export default function AdminEventManagement() {
       capacity: event.capacity ?? event.maxCapacity ?? 1,
       price: event.price,
       currency: event.currency,
-      installationId: event.installationId ?? 0
+      installationPublicId: event.installationPublicId ?? ""
     })
     setIsEditDialogOpen(true)
   }
@@ -167,7 +167,7 @@ export default function AdminEventManagement() {
       capacity: 1,
       price: 0,
       currency: "EUR",
-      installationId: 0
+      installationPublicId: ""
     })
   }
 
@@ -342,13 +342,13 @@ export default function AdminEventManagement() {
                     <Label htmlFor="installationId">Installation *</Label>
                     <select
                       id="installationId"
-                      value={formData.installationId.toString()}
-                      onChange={(e) => setFormData({ ...formData, installationId: parseInt(e.target.value) })}
+                      value={formData.installationPublicId ?? ""}
+                      onChange={(e) => setFormData({ ...formData, installationPublicId: e.target.value })}
                       className="w-full px-3 py-2 border border-input bg-background rounded-md"
                     >
-                      <option value="0">Select installation</option>
+                      <option value="">Select installation</option>
                       {installations.map((installation) => (
-                        <option key={installation.id} value={installation.id.toString()}>
+                        <option key={installation.publicId} value={installation.publicId}>
                           {installation.name} ({installation.installationType})
                         </option>
                       ))}
@@ -447,7 +447,7 @@ export default function AdminEventManagement() {
                           <Button
                             variant="outline"
                             size="sm"
-                            onClick={() => handleDeleteEvent(event.id)}
+                            onClick={() => handleDeleteEvent(event.publicId)}
                           >
                             <Trash2 className="h-4 w-4" />
                           </Button>
@@ -551,13 +551,13 @@ export default function AdminEventManagement() {
               <Label htmlFor="edit-installationId">Installation *</Label>
               <select
                 id="edit-installationId"
-                value={formData.installationId.toString()}
-                onChange={(e) => setFormData({ ...formData, installationId: parseInt(e.target.value) })}
+                value={formData.installationPublicId ?? ""}
+                onChange={(e) => setFormData({ ...formData, installationPublicId: e.target.value })}
                 className="w-full px-3 py-2 border border-input bg-background rounded-md"
               >
-                <option value="0">Select installation</option>
+                <option value="">Select installation</option>
                 {installations.map((installation) => (
-                  <option key={installation.id} value={installation.id.toString()}>
+                  <option key={installation.publicId} value={installation.publicId}>
                     {installation.name} ({installation.installationType})
                   </option>
                 ))}

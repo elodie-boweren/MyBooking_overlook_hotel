@@ -1,0 +1,10 @@
+{
+  "id": "EX-2026-001",
+  "finding_id": "java/spring-disabled-csrf-protection",
+  "component": "backend/src/main/java/com/MyBooking/common/security/SecurityConfig.java",
+  "severity": "HIGH",
+  "justification": "Spring Boot is a strictly stateless OAuth2 Resource Server (SessionCreationPolicy.STATELESS) authenticating solely via RS256 Bearer JWTs with zero browser cookies or HTTP sessions; CSRF protection (SameSite=Lax cookie + stateful Redis X-CSRF-Token + Origin/Referer check) is enforced at the Next.js BFF tier (ADR-0004, SEC-STD-001 §2.7).",
+  "approver": "@sergey-chukhno",
+  "created_date": "2026-11-30",
+  "expiry_date": "2026-12-29"
+}

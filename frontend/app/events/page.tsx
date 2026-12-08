@@ -111,7 +111,7 @@ export default function EventsPage() {
     const criteria: EventSearchCriteria = {
       name: searchTerm || undefined,
       eventType: eventTypeFilter !== "all" ? eventTypeFilter as any : undefined,
-      installationId: installationFilter !== "all" ? parseInt(installationFilter) : undefined,
+      installationPublicId: installationFilter !== "all" ? installationFilter : undefined,
       minPrice: priceRange === "low" ? 0 : priceRange === "medium" ? 50 : priceRange === "high" ? 100 : undefined,
       maxPrice: priceRange === "low" ? 50 : priceRange === "medium" ? 100 : undefined,
       page: 0,
@@ -190,7 +190,7 @@ export default function EventsPage() {
               <SelectContent>
                 <SelectItem value="all">All Locations</SelectItem>
                 {installations.map((installation) => (
-                  <SelectItem key={installation.id} value={installation.id.toString()}>
+                  <SelectItem key={installation.publicId} value={installation.publicId}>
                     {installation.name}
                   </SelectItem>
                 ))}

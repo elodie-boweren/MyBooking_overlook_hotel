@@ -49,17 +49,17 @@ assert_tcp_blocked "mybooking-spring-backend" "keycloak" "8080" "Backend -X-> Ke
 assert_tcp_blocked "mybooking-spring-backend" "keycloak-db" "5432" "Backend -X-> Keycloak DB (not on kc_db_net)"
 assert_tcp_blocked "mybooking-spring-backend" "bff-redis" "6379" "Backend -X-> BFF Redis (not on bff_redis_net)"
 
-# Verify kc-jwks-edge serves ONLY public JWKS and denies /token & /admin
-if docker exec mybooking-spring-backend sh -c "curl -fsS --max-time 3 http://kc-jwks-edge:8080/realms/mybooking/protocol/openid-connect/certs | grep -q '\"keys\"'"; then
+# Verify kc-jwks-edge serves ONLY public JWKS and denies /token & /admin (pure bash /dev/tcp — zero curl dependency)
+if docker exec mybooking-spring-backend bash -c "exec 3<>/dev/tcp/kc-jwks-edge/8080 && printf 'GET /realms/mybooking/protocol/openid-connect/certs HTTP/1.1\r\nHost: kc-jwks-edge\r\nConnection: close\r\n\r\n' >&3 && cat <&3 | grep -q '\"keys\"'"; then
   pass "ALLOWED: Backend fetches public RS256 JWKS via kc-jwks-edge"
 else
   fail "Backend could not fetch public JWKS via kc-jwks-edge"
 fi
 
-if docker exec mybooking-spring-backend sh -c "curl -fsS --max-time 3 http://kc-jwks-edge:8080/realms/mybooking/protocol/openid-connect/token" >/dev/null 2>&1; then
-  fail "SECURITY VIOLATION: kc-jwks-edge exposed Keycloak /token endpoint to spring-backend!"
-else
+if docker exec mybooking-spring-backend bash -c "exec 3<>/dev/tcp/kc-jwks-edge/8080 && printf 'GET /realms/mybooking/protocol/openid-connect/token HTTP/1.1\r\nHost: kc-jwks-edge\r\nConnection: close\r\n\r\n' >&3 && head -n 1 <&3 | grep -q ' 404 '"; then
   pass "BLOCKED: kc-jwks-edge denies Keycloak /token endpoint (404)"
+else
+  fail "SECURITY VIOLATION: kc-jwks-edge did not return 404 for Keycloak /token endpoint!"
 fi
 
 # 2. Verify nextjs-bff boundaries (bff_idp_net + bff_redis_net + bff_backend_net ONLY)

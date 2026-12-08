@@ -1,9 +1,9 @@
 # ==============================================================================
 # MyBooking Spring Boot Resource Server — Multi-Stage Production Dockerfile
-# Pinned Multi-Arch Temurin 17 (amd64 + arm64) | Non-Root User (CICD-010)
+# Pinned Multi-Arch Temurin 25 LTS (amd64 + arm64) | Non-Root User (CICD-010)
 # Build context: repository root (docker build -f backend/Dockerfile .)
 # ==============================================================================
-FROM eclipse-temurin:17.0.14_7-jdk-jammy AS builder
+FROM eclipse-temurin:25.0.5.1_2-jdk-noble AS builder
 
 WORKDIR /workspace
 
@@ -15,7 +15,7 @@ RUN chmod +x ./mvnw && ./mvnw -B -pl backend dependency:go-offline
 COPY backend/src backend/src
 RUN ./mvnw -B -pl backend -DskipTests package
 
-FROM eclipse-temurin:17.0.14_7-jre-jammy AS runtime
+FROM eclipse-temurin:25.0.5.1_2-jre-noble AS runtime
 
 WORKDIR /app
 
